@@ -4,6 +4,59 @@ All notable changes to dxjs are recorded here. The project follows
 [Semantic Versioning](https://semver.org) and the policy in [VERSIONING.md](./VERSIONING.md);
 all `@dxjs/*` packages share one version line.
 
+## Unreleased
+
+### Added
+
+- **@dxjs/ui is translatable.** Every user-facing string the kit renders — visible
+  text, `aria-label`, `title`, `placeholder` — now comes from one dictionary with
+  English defaults — **86 keys**, of which **85 strings across 23 components** had
+  no way to be replaced at all before: `dataTable`'s `"Search…"`, `"Showing 1 – 3 of 3"`, `"Prev"`/`"Next"`,
+  `"No records match your filter."`, `pagination`'s `"Rows"`/`"Rows per page"`,
+  the `exportMenu`, `fileUpload`'s dropzone and byte units, `searchFilter`'s
+  `"Filters"`/`"Group By"`, the pickers' `"Previous month"`/`"No matches"`, the
+  command palette, carousel, kanban, gantt, planner, task panel, time picker,
+  pull-to-refresh, action sheet, popconfirm, alert, modal, drawer, toaster,
+  breadcrumb and stepper. In a Portuguese console the table — the most used
+  component — came out half in English, with no fix short of poking the DOM
+  after mount.
+
+  Two levers, no DOM poking:
+
+  - `setUiLabels(dict)` — one call per application, at start-up. Partial: the keys
+    you leave out stay English. The registry is a `@dxjs/core` signal and
+    components read labels inside binding thunks, so calling it **after** mount
+    retranslates in place — a live language switcher needs no remount.
+  - `labels?: Partial<UiLabels>` on a component call — wins over the registry, for
+    the one table that needs different wording.
+
+  Resolution order is per-call `labels` → registry → English default.
+  `DEFAULT_UI_LABELS` is the frozen English fallback; `UiLabels` / `UiLabelKey`
+  type the keys. Interpolation is `{name}` by plain string replace — no `eval`,
+  no compiled templates, so it stays CSP-safe.
+
+  **No new dependency.** `@dxjs/ui` does **not** import `@dxjs/i18n` — zero cost
+  when you do not use it. Bridge the two in one line by passing `setUiLabels` a
+  resolver instead of a dictionary; return `undefined` for an untranslated key and
+  the English default applies.
+
+  **Backwards compatible.** `dataTable({ columns, rows, rowKey })` still compiles
+  and still shows English, and so does every other existing call. The `@dxjs/ui`
+  bundle grows 30834 → 32143 B gzip (+1.3 KB), inside the unchanged 34816 B budget.
+
+  Still per-call only, and deliberately so: `datePicker`'s `monthNames` /
+  `weekdayNames`, `planner`'s `dayLabels` and `gantt`'s month ruler are locale
+  **data**, not chrome — the right fix there is to derive them from `Intl` as
+  `calendar` already does, which is a behaviour change rather than a wording one.
+
+- **@dxjs/ui ships a README.** The package listed one in `files` but never had one.
+
+### Docs
+
+- The `@dxjs/ui` page gains a **Translating the kit** section with a live language
+  switcher (English · Português · Français · 中文) driving one `dataTable` through
+  `setUiLabels`, and `dataTable`'s props table documents `labels`.
+
 ## 1.5.0 — 2026-11-27
 
 Fixes and documentation on top of 1.4.0; every 1.4.0 program keeps compiling and

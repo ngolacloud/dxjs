@@ -105,6 +105,9 @@ export const componentDocs: ComponentDoc[] = [
   striped: true,
   onRow: r => open(r),       // click a row
   onSelectionChange: keys => console.log(keys),
+  // Every string the table renders, in your language. App-wide instead:
+  // setUiLabels({ tablePrev: "\u2039 Anterior", \u2026 }) once at start-up.
+  labels: { tableEmpty: "Nenhum registo corresponde ao filtro." },
 });`,
     demo: () =>
       dataTable<Company>({
@@ -149,6 +152,7 @@ dataTable({ columns, rows: () => rows(), rowKey: r => r.id });`,
       { name: "exportable", type: "boolean | {filename,formats}", desc: "CSV/XLS/XLSX export of the filtered view." },
       { name: "loading", type: "Maybe<boolean>", desc: "Show skeleton rows." },
       { name: "stickyHeader / striped / density", type: "boolean / \"compact\"", desc: "Presentation toggles." },
+      { name: "labels", type: "Partial<UiLabels>", desc: "Override this table's strings (search box, footer range, Prev/Next, empty state). App-wide: setUiLabels()." },
     ],
   },
   // ---- tableList (datalist) ----

@@ -6,7 +6,7 @@
 export const COMPONENT_PT: Record<string, { lead: string; note?: string }> = {
   "c-datatable": {
     lead: "Uma tabela ordenável, pesquisável e paginada, com selecção, acções por linha, exportação (CSV/XLS/XLSX), cabeçalho fixo, densidade e estado de carregamento.",
-    note: "Popula-a com um array simples + uma `rowKey`. As colunas mapeiam por `key`; usa `value` para ordenar/exportar e `render` para células próprias. Passa um accessor `() => rows()` para a tornar reactiva.",
+    note: "Popula-a com um array simples + uma `rowKey`. As colunas mapeiam por `key`; usa `value` para ordenar/exportar e `render` para células próprias. Passa um accessor `() => rows()` para a tornar reactiva. Para a pôr em português, chama `setUiLabels()` uma vez no arranque da aplicação — ou passa `labels` nesta chamada, só para esta tabela.",
   },
   "c-tablelist": {
     lead: "O irmão mais leve do dataTable: uma lista sem paginação, com ordenação, selecção, exportação, carregamento e densidade opcionais — ideal para painéis compactos.",
