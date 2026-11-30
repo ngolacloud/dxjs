@@ -53,12 +53,26 @@ Every table, pager and picker in the application now reads Portuguese. The
 dictionary is **partial**: keys you leave out stay English, so you can translate
 as you go.
 
-`setUiLabels` writes a signal, so calling it **after** mount re-derives the text
-in place — that is how a live language switcher works, with no remount:
+### It is not a one-shot start-up call
+
+The registry is a signal and the components read it **inside their binding
+thunks**, so every label is resolved again each time its text is drawn. A second
+`setUiLabels` therefore retranslates whatever is already on screen, in place —
+nothing remounted, no page reload. That is the whole point: an application whose
+users switch language at runtime calls it from the one place that already
+switches the locale, not once at boot.
 
 ```ts
-languagePicker.onChange((lang) => setUiLabels(DICTS[lang]));
+function setLocale(lang) {
+  myI18n.setLocale(lang);
+  setUiLabels(DICTS[lang]);   // ← here, not once at start-up
+}
 ```
+
+Miss this and a language picker leaves every mounted table, calendar and date
+picker in the old language until the page reloads. (With the resolver form below
+you need neither line: `myI18n.setLocale` alone retranslates the kit, as long as
+the resolver reads a reactive locale.)
 
 Pass `null` to go back to the built-in English.
 

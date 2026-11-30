@@ -357,20 +357,20 @@ test("labels: the upload dropzone and byte units are translatable", () => {
 // A full dictionary + a page of components: nothing the user can read is left
 // in English, and no `{placeholder}` escapes unsubstituted. This is the test
 // that would have caught the original bug.
-test("labels: a full dictionary leaves no English anywhere in the kit", () => {
-  // Every key, translated. Built from the English defaults so this test keeps
-  // covering keys added later: each value is tagged, never English.
-  const full = Object.fromEntries(
+/** The dictionary a console installs: every key translated, placeholders kept so
+ *  interpolation is still exercised. Built from the English defaults, so it keeps
+ *  covering keys added after this was written. */
+const fullDictionary = (): UiLabels =>
+  Object.fromEntries(
     Object.keys(DEFAULT_UI_LABELS).map((k) => {
       const en = DEFAULT_UI_LABELS[k as keyof UiLabels];
-      // Keep the placeholders so interpolation is still exercised.
       const params = [...en.matchAll(/\{\w+\}/g)].map((m) => m[0]).join(" ");
       return [k, `pt:${k}${params ? ` ${params}` : ""}`];
     }),
   ) as UiLabels;
-  setUiLabels(full);
 
-  const host = body();
+/** One page of the kit: every component that renders a label of its own. */
+const renderTheKit = (host: Element): void => {
   render(
     html`${dataTable<Row>({ columns: COLS, rows: ROWS, rowKey: (r) => r.id, pageSize: 2, exportable: true })}
       ${dataTable<Row>({ columns: COLS, rows: [], rowKey: (r) => r.id })}
@@ -405,7 +405,11 @@ test("labels: a full dictionary leaves no English anywhere in the kit", () => {
       ${toaster.host()}`,
     host,
   );
+};
 
+/** Every English default still readable under `host`, and every `{placeholder}`
+ *  that escaped unsubstituted. */
+const englishLeaks = (host: Element): { leaked: string[]; unsubstituted: string[] } => {
   const english = new Set<string>(Object.values(DEFAULT_UI_LABELS));
   const leaked: string[] = [];
   const unsubstituted: string[] = [];
@@ -413,10 +417,67 @@ test("labels: a full dictionary leaves no English anywhere in the kit", () => {
     if (english.has(text)) leaked.push(text);
     if (/\{\w+\}/.test(text)) unsubstituted.push(text);
   }
+  return { leaked, unsubstituted };
+};
+
+test("labels: a full dictionary leaves no English anywhere in the kit", () => {
+  setUiLabels(fullDictionary());
+  const host = body();
+  renderTheKit(host);
+
+  const { leaked, unsubstituted } = englishLeaks(host);
   assert.deepEqual(leaked, [], `English leaked through: ${leaked.join(" | ")}`);
   assert.deepEqual(unsubstituted, [], `unsubstituted placeholders: ${unsubstituted.join(" | ")}`);
 
   // Sanity: the sweep really did look at a lot of text, so an empty `leaked`
   // means "all translated", not "nothing rendered".
   assert.ok(userFacingText(host).length > 60, `only ${userFacingText(host).length} strings swept`);
+});
+
+// The one above installs the dictionary BEFORE anything mounts, which is the easy
+// case. This one mounts in English FIRST and translates after — a console whose
+// user picks a language from the top bar, which is the normal case, not an edge
+// one. A component that resolves its labels once at construction instead of
+// inside a binding thunk passes the test above and fails this one: that is
+// exactly how `datePicker` was caught keeping "Su Mo Tu" after `setUiLabels`.
+test("labels: translating AFTER mount retranslates the whole kit in place", () => {
+  const host = body();
+  renderTheKit(host);
+  // Mounted in English: the sweep must find plenty to translate.
+  assert.ok(englishLeaks(host).leaked.length > 10, "the kit did not mount in English");
+
+  const before = [...host.querySelectorAll("*")];
+  setUiLabels(fullDictionary());
+
+  const { leaked, unsubstituted } = englishLeaks(host);
+  assert.deepEqual(
+    leaked,
+    [],
+    `left in English after setUiLabels — a label resolved at construction instead of inside a thunk: ${leaked.join(" | ")}`,
+  );
+  assert.deepEqual(unsubstituted, [], `unsubstituted placeholders: ${unsubstituted.join(" | ")}`);
+
+  // In place, not remounted. A handful of nodes ARE legitimately recreated: a
+  // binding whose whole job is one label returns a fresh template, so its own
+  // element is replaced. None of these holds state — no focus, no input, no
+  // scroll — so recreating them costs nothing. Anything else in this list would
+  // mean a component tore itself down, which is what this assertion guards.
+  const REBUILT_BY_DESIGN = [
+    "div.dx-cmd-empty", // the command palette's "no results" line
+    "span.dx-cal-wd", // the calendar's seven weekday spans
+    "span.dx-dp-wd", // the date picker's seven weekday spans
+    "span.dx-pg-range", // the pager's "1–10 of 30" label
+  ];
+  const after = [...host.querySelectorAll("*")];
+  assert.equal(after.length, before.length, "the tree was rebuilt, not re-derived");
+  const replaced = before.filter((el) => !after.includes(el));
+  assert.deepEqual(
+    [...new Set(replaced.map((el) => `${el.tagName.toLowerCase()}.${el.className}`))].sort(),
+    REBUILT_BY_DESIGN,
+    "a component remounted instead of re-deriving its text",
+  );
+
+  // And back again, so a picker can return to English.
+  setUiLabels(null);
+  assert.ok(englishLeaks(host).leaked.length > 10, "setUiLabels(null) did not restore English");
 });

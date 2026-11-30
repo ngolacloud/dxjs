@@ -133,8 +133,8 @@ export function popconfirm(o: PopconfirmOptions): TemplateResult {
       </div>
       ${o.message ? html`<p class="dx-popconfirm-msg">${o.message}</p>` : ""}
       <div class="dx-popconfirm-actions">
-        ${button({ label: o.cancelLabel ?? uiLabel("cancel", undefined, o.labels), variant: "subtle", size: "sm", onClick: () => cancel() })}
-        ${button({ label: o.confirmLabel ?? uiLabel("confirm", undefined, o.labels), variant: confirmVariant, size: "sm", onClick: () => confirm() })}
+        ${button({ label: () => o.cancelLabel ?? uiLabel("cancel", undefined, o.labels), variant: "subtle", size: "sm", onClick: () => cancel() })}
+        ${button({ label: () => o.confirmLabel ?? uiLabel("confirm", undefined, o.labels), variant: confirmVariant, size: "sm", onClick: () => confirm() })}
       </div>
     </div>
   </div>`;

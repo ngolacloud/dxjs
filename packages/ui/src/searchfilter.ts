@@ -116,7 +116,9 @@ export function searchFilter(o: SearchFilterOptions): TemplateResult {
   const facetChip = (f: Facet, i: number): TemplateResult =>
     html`<span class="dx-sf-facet"><span class="dx-sf-facet-field">${f.label}</span>${f.value}<button class="dx-sf-facet-x" type="button" aria-label=${() => t("remove", { name: `${f.label}: ${f.value}` })} @click=${() => removeFacet(i)}>×</button></span>`;
 
-  const menuBtn = (which: "filters" | "groupby", label: string, defs: FilterDef[], sig: typeof filters): TemplateResult => html`
+  // `label` is a thunk, not a string: resolved at construction it would stay in
+  // the mounting language after a later `setUiLabels`.
+  const menuBtn = (which: "filters" | "groupby", label: () => string, defs: FilterDef[], sig: typeof filters): TemplateResult => html`
     <div class="dx-sf-menu">
       <button class="dx-sf-mbtn" type="button" aria-haspopup="menu" aria-expanded=${() => (menu() === which ? "true" : "false")} @click=${() => menu.set(menu() === which ? "none" : which)}>${label}<span class="dx-s2-caret" aria-hidden="true">▾</span></button>
       <div class="dx-sf-mlist" role="menu" ?hidden=${() => menu() !== which}>${defs.map(
@@ -156,8 +158,8 @@ export function searchFilter(o: SearchFilterOptions): TemplateResult {
       />
       <kbd class="dx-sf-kbd" aria-hidden="true">⌘K</kbd>
     </div>
-    ${o.filters?.length ? menuBtn("filters", t("filterFilters"), o.filters, filters) : ""}
-    ${o.groupBy?.length ? menuBtn("groupby", t("filterGroupBy"), o.groupBy, groupBy) : ""}
+    ${o.filters?.length ? menuBtn("filters", () => t("filterFilters"), o.filters, filters) : ""}
+    ${o.groupBy?.length ? menuBtn("groupby", () => t("filterGroupBy"), o.groupBy, groupBy) : ""}
     <div class="dx-sf-suggest" role="listbox" ?hidden=${() => !suggest()}>${() =>
       q().trim()
         ? o.fields.map(

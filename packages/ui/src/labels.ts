@@ -367,7 +367,7 @@ export const DEFAULT_UI_LABELS: Readonly<UiLabels> = Object.freeze({
 // every binding that read a label.
 const registry = signal<UiDictionary | UiLabelResolver | null>(null);
 
-/** Install the kit's strings for the whole application. Call it once at start-up.
+/** Install the kit's strings for the whole application.
  *
  *  Pass a partial dictionary — the keys you leave out stay English:
  *
@@ -378,7 +378,23 @@ const registry = signal<UiDictionary | UiLabelResolver | null>(null);
  *
  *      setUiLabels((key, params) => myI18n.lookup(`ui.${key}`, params));
  *
- *  Pass `null` to go back to the built-in English. */
+ *  Pass `null` to go back to the built-in English.
+ *
+ *  **Call it again whenever the language changes.** This is not a one-shot
+ *  start-up call. The registry is a signal and the components read it INSIDE
+ *  their binding thunks, so every label is resolved again each time its text is
+ *  drawn — a second `setUiLabels` retranslates whatever is already on screen, in
+ *  place, with nothing remounted and no page reload. An application with a
+ *  language picker therefore calls it from the one place that already switches
+ *  the locale:
+ *
+ *      function setLocale(lang) {
+ *        myI18n.setLocale(lang);
+ *        setUiLabels(DICTS[lang]);   // ← here, not once at start-up
+ *      }
+ *
+ *  (With a resolver you need neither: `myI18n.setLocale` alone retranslates the
+ *  kit, as long as the resolver reads a reactive locale.) */
 export function setUiLabels(source: UiDictionary | UiLabelResolver | null): void {
   registry.set(source);
 }

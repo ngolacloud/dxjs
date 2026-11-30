@@ -40,9 +40,16 @@ all `@dxjs/*` packages share one version line.
   resolver instead of a dictionary; return `undefined` for an untranslated key and
   the English default applies.
 
+  **It is not a one-shot start-up call.** The components read the registry inside
+  their binding thunks, so a label is resolved again every time its text is
+  drawn, and a second `setUiLabels` retranslates what is already on screen in
+  place. An application with a language picker calls it from wherever it already
+  switches the locale; call it only at boot and a picker leaves every mounted
+  table and calendar in the old language until the page reloads.
+
   **Backwards compatible.** `dataTable({ columns, rows, rowKey })` still compiles
   and still shows English, and so does every other existing call. The `@dxjs/ui`
-  bundle grows 30834 → 32143 B gzip (+1.3 KB), inside the unchanged 34816 B budget.
+  bundle grows 30834 → 32252 B gzip (+1.4 KB), inside the unchanged 34816 B budget.
 
   Still per-call only, and deliberately so: `datePicker`'s `monthNames` /
   `weekdayNames`, `planner`'s `dayLabels` and `gantt`'s month ruler are locale
