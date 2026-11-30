@@ -606,7 +606,7 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-dp-title { flex: 1; text-align: center; font-weight: 600; font-size: var(--dx-text-md); }
 .dx-dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dx-dp-dow { margin-bottom: 4px; }
-.dx-dp-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; }
+.dx-dp-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dx-dp-cell { aspect-ratio: 1; border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: var(--dx-text-sm); color: var(--dx-ink); cursor: pointer; display: grid; place-items: center; }
 .dx-dp-cell.is-empty { pointer-events: none; }
 .dx-dp-cell:hover:not(.is-empty) { background: var(--dx-panel-2); }
@@ -766,7 +766,12 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-cal-title::first-letter { text-transform: uppercase; }
 .dx-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .dx-cal-dow { margin-bottom: 5px; }
-.dx-cal-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; }
+/* A grid item will not shrink below its content without min-width:0, so a long
+   locale name (CLDR's abbreviated weekday in European Portuguese is the whole
+   word, "segunda") would push the header off its columns. Clip instead; the
+   full name stays in the DOM and on `title`. Pass `weekdayNames` to choose a
+   shorter convention. */
+.dx-cal-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dx-cal-wd::first-letter { text-transform: uppercase; }
 .dx-cal-cell { position: relative; aspect-ratio: 1; border: 0; background: transparent; border-radius: var(--dx-radius-sm); font: inherit; font-size: var(--dx-text-sm); color: var(--dx-ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .dx-cal-cell.is-empty { pointer-events: none; }

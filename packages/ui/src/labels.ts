@@ -205,6 +205,43 @@ export interface UiLabels {
 
 export type UiLabelKey = keyof UiLabels;
 
+/** Locale DATA, as opposed to a label.
+ *
+ *  A label has a universal English default the kit can always fall back to. These
+ *  do not: the right value depends on the locale, so the kit derives them from
+ *  `Intl` (`calendar`) or from an English constant (`datePicker`, `dateRange`)
+ *  and only uses what you set here when you set it. They live in the same
+ *  dictionary, and go in through the same `setUiLabels` call, because an
+ *  application configures its language once. */
+export interface UiLocaleNames {
+  /** The seven weekday names of the calendar header.
+   *
+   *  **SUNDAY FIRST, always** — index 0 is Sunday, index 6 is Saturday — however
+   *  `weekStart` is set. The component rotates the array itself. This matches
+   *  `datePicker`'s own `weekdayNames` option, so the two cannot disagree.
+   *
+   *  Set this when the locale's own abbreviation does not suit your layout.
+   *  CLDR's abbreviated weekday for EUROPEAN Portuguese (`pt-PT`, `pt-AO`) is the
+   *  whole word — `"domingo"`, `"segunda"` … — unlike Brazilian Portuguese
+   *  (`"dom."`, `"seg."`), so seven of them do not fit a seven-column grid. The
+   *  kit will not invent an abbreviation for a language it does not know; you
+   *  pass the convention you want:
+   *
+   *      setUiLabels({ weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] });
+   *
+   *  Left unset, the names come from the locale and are clipped with an ellipsis
+   *  if they overflow, with the full name on the element's `title`.
+   *
+   *  This is application-wide, so it applies to EVERY calendar and date picker
+   *  whatever each one's `locale` is — the same as any other entry here. A
+   *  calendar that must show a different language passes its own `weekdayNames`
+   *  in the call, which wins. */
+  weekdayNames?: string[];
+}
+
+/** What `setUiLabels` accepts: the labels you override, plus the locale data. */
+export type UiDictionary = Partial<UiLabels> & UiLocaleNames;
+
 /** Parameters for a label's `{name}` placeholders. */
 export type UiLabelParams = Record<string, string | number>;
 
@@ -328,7 +365,7 @@ export const DEFAULT_UI_LABELS: Readonly<UiLabels> = Object.freeze({
 
 // The application-wide override. A signal, so a later `setUiLabels` re-derives
 // every binding that read a label.
-const registry = signal<UiLabelOverrides | UiLabelResolver | null>(null);
+const registry = signal<UiDictionary | UiLabelResolver | null>(null);
 
 /** Install the kit's strings for the whole application. Call it once at start-up.
  *
@@ -342,13 +379,26 @@ const registry = signal<UiLabelOverrides | UiLabelResolver | null>(null);
  *      setUiLabels((key, params) => myI18n.lookup(`ui.${key}`, params));
  *
  *  Pass `null` to go back to the built-in English. */
-export function setUiLabels(source: UiLabelOverrides | UiLabelResolver | null): void {
+export function setUiLabels(source: UiDictionary | UiLabelResolver | null): void {
   registry.set(source);
 }
 
 /** The override currently installed, or null. */
-export function uiLabels(): UiLabelOverrides | UiLabelResolver | null {
+export function uiLabels(): UiDictionary | UiLabelResolver | null {
   return registry();
+}
+
+/** The application-wide `weekdayNames`, or undefined to derive them from the
+ *  locale. Sunday first; the caller rotates. Reads the registry signal, so a
+ *  later `setUiLabels` re-derives the header.
+ *
+ *  Only the dictionary form can carry it: a `UiLabelResolver` answers with a
+ *  string, and these are an array of seven. */
+export function uiWeekdayNames(): string[] | undefined {
+  const src = registry();
+  if (typeof src === "function" || src == null) return undefined;
+  const names = src.weekdayNames;
+  return names?.length === 7 ? names : undefined;
 }
 
 /** Substitute `{name}` placeholders. A plain string replace, never code. */

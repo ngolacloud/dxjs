@@ -49,6 +49,15 @@ all `@dxjs/*` packages share one version line.
   **data**, not chrome — the right fix there is to derive them from `Intl` as
   `calendar` already does, which is a behaviour change rather than a wording one.
 
+- **`setUiLabels({ weekdayNames })`** — the calendar header, application-wide.
+  Unlike a label it has no universal English default, so it lives in the same
+  dictionary under its own key and the kit uses it only when set; **Sunday
+  first**, whatever `weekStart` is, matching `datePicker`'s existing per-call
+  option. `calendar`, `datePicker` and `dateRangePicker` all read it, each still
+  takes its own `weekdayNames` per call (which wins), and both doors re-derive a
+  mounted header in place. `UiDictionary` is what `setUiLabels` now accepts
+  (`Partial<UiLabels> & UiLocaleNames`); a resolver still answers label keys only.
+
 - **@dxjs/ui ships a README.** The package listed one in `files` but never had one.
 
 ### Fixed
@@ -62,6 +71,16 @@ all `@dxjs/*` packages share one version line.
   `::first-letter { text-transform: uppercase }`, which is sentence case: only
   the first letter of the whole string. Those spans are flex/grid items, so they
   are blockified and `::first-letter` applies. CSS only — no bundle change.
+- **@dxjs/ui `calendar` / `datePicker`** — the weekday header no longer pushes
+  itself off its columns and out of the card in Portuguese. CLDR's *abbreviated*
+  weekday for EUROPEAN Portuguese (`pt-PT`, `pt-AO`) is the whole word —
+  `"domingo"`, `"segunda"` … — where `pt-BR` gives `"dom."`; `fr-FR` `"dim."`;
+  `zh-CN` `"周日"`. `calendar` asks `Intl` for `weekday: "short"` and the grid is
+  `repeat(7, 1fr)`, so seven whole words overflowed. `.dx-cal-wd` / `.dx-dp-wd`
+  now carry `min-width: 0` (without it a grid item refuses to shrink below its
+  content and the ellipsis never engages) and clip, with the full name on
+  `title`. The kit does not invent an abbreviation for a language it does not
+  know — pass `weekdayNames` for the convention you want.
 
 ### Docs
 

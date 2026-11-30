@@ -7,7 +7,7 @@
 import { signal, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, sizeClass, type Maybe, type Size } from "./base.ts";
-import { uiLabel, type UiLabelOverrides } from "./labels.ts";
+import { uiLabel, uiWeekdayNames, type UiLabelOverrides } from "./labels.ts";
 
 // --- Searchable / multi select (select2-style) -----------------------------
 export interface Select2Option {
@@ -121,6 +121,8 @@ export interface DatePickerOptions {
   weekStart?: 0 | 1;
   /** Localised names. Defaults to English. Pass pt-AO names for Portuguese. */
   monthNames?: string[];
+  /** The seven weekday names, **Sunday first** whatever `weekStart` is.
+   *  Application-wide instead: `setUiLabels({ weekdayNames })`. */
   weekdayNames?: string[];
   ariaLabel?: string;
   /** Override this component's strings (wins over `setUiLabels`). */
@@ -137,9 +139,13 @@ const toIso = (y: number, m: number, d: number): string => `${y}-${pad2(m + 1)}-
  *  day buttons. Localise via monthNames/weekdayNames. */
 export function datePicker(o: DatePickerOptions): TemplateResult {
   const months = o.monthNames ?? EN_MONTHS;
-  const weekdaysBase = o.weekdayNames ?? EN_WEEKDAYS;
   const weekStart = o.weekStart ?? 0;
-  const weekdays = weekdaysBase.slice(weekStart).concat(weekdaysBase.slice(0, weekStart));
+  // A thunk, like `calendar`'s: a later `setUiLabels({ weekdayNames })` re-derives
+  // the header of a picker that is already mounted.
+  const weekdays = (): string[] => {
+    const base = o.weekdayNames ?? uiWeekdayNames() ?? EN_WEEKDAYS;
+    return base.slice(weekStart).concat(base.slice(0, weekStart));
+  };
 
   const open = signal(false);
   const now = new Date();
@@ -210,7 +216,8 @@ export function datePicker(o: DatePickerOptions): TemplateResult {
         <span class="dx-dp-title">${() => `${months[viewM()]} ${viewY()}`}</span>
         <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("nextMonth", undefined, o.labels)} @click=${() => move(1)}>›</button>
       </div>
-      <div class="dx-dp-grid dx-dp-dow">${weekdays.map((w) => html`<span class="dx-dp-wd">${w}</span>`)}</div>
+      <div class="dx-dp-grid dx-dp-dow">${() =>
+        weekdays().map((w) => html`<span class="dx-dp-wd" title=${w}>${w}</span>`)}</div>
       <div class="dx-dp-grid">${() =>
         grid().map((d) =>
           d === null
@@ -239,6 +246,8 @@ export interface DateRangePickerOptions {
   size?: Size;
   weekStart?: 0 | 1;
   monthNames?: string[];
+  /** The seven weekday names, **Sunday first** whatever `weekStart` is.
+   *  Application-wide instead: `setUiLabels({ weekdayNames })`. */
   weekdayNames?: string[];
   placeholder?: string;
   ariaLabel?: string;
@@ -252,9 +261,13 @@ export interface DateRangePickerOptions {
  *  in-range test. Controlled via `start`/`end` + `onChange`. */
 export function dateRangePicker(o: DateRangePickerOptions): TemplateResult {
   const months = o.monthNames ?? EN_MONTHS;
-  const weekdaysBase = o.weekdayNames ?? EN_WEEKDAYS;
   const weekStart = o.weekStart ?? 0;
-  const weekdays = weekdaysBase.slice(weekStart).concat(weekdaysBase.slice(0, weekStart));
+  // A thunk, like `calendar`'s: a later `setUiLabels({ weekdayNames })` re-derives
+  // the header of a picker that is already mounted.
+  const weekdays = (): string[] => {
+    const base = o.weekdayNames ?? uiWeekdayNames() ?? EN_WEEKDAYS;
+    return base.slice(weekStart).concat(base.slice(0, weekStart));
+  };
 
   const open = signal(false);
   const now = new Date();
@@ -337,7 +350,8 @@ export function dateRangePicker(o: DateRangePickerOptions): TemplateResult {
         <span class="dx-dr-title">${() => `${months[viewM()]} ${viewY()}`}</span>
         <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("nextMonth", undefined, o.labels)} @click=${() => move(1)}>›</button>
       </div>
-      <div class="dx-dp-grid dx-dp-dow">${weekdays.map((w) => html`<span class="dx-dp-wd">${w}</span>`)}</div>
+      <div class="dx-dp-grid dx-dp-dow">${() =>
+        weekdays().map((w) => html`<span class="dx-dp-wd" title=${w}>${w}</span>`)}</div>
       <div class="dx-dp-grid">${() =>
         grid().map((d) =>
           d === null

@@ -129,13 +129,38 @@ A component option that already took a string — `title`, `ariaLabel`,
 `weekdayNames`, `dayLabels` — still wins over everything: those are content, not
 chrome.
 
+### Weekday names, and why they are not a label
+
+A label has a universal English default the kit can fall back to. Weekday names
+do not — the right value depends on the locale — so they live in the same
+dictionary under their own key, and the kit uses them only when you set them:
+
+```ts
+setUiLabels({ weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] });
+```
+
+**Sunday first, always**, whatever `weekStart` is: the component rotates the
+array. `calendar`, `datePicker` and `dateRangePicker` all read it, and each still
+takes its own `weekdayNames` per call, which wins. Like every other entry it is
+application-wide, so it applies whatever each component's `locale` is; a calendar
+that must show another language passes its own in the call.
+
+Left unset, `calendar` takes the names from its `locale` via `Intl` and the
+pickers use their English constant. You will want to set it for European
+Portuguese: CLDR's *abbreviated* weekday for `pt-PT` and `pt-AO` is the whole
+word — `"domingo"`, `"segunda"` … — where `pt-BR` gives `"dom."`, `"seg."`. Seven
+whole words do not fit a seven-column grid, so the header clips them with an
+ellipsis and keeps the full name on the element's `title`. That is deliberate:
+the kit will not invent an abbreviation for a language it does not know, and the
+clipping is the visible sign that the convention is yours to supply.
+
 ### Not covered yet
 
-`datePicker`'s month and weekday names, `planner`'s day labels and `gantt`'s
-month ruler are English arrays you override per call (`monthNames`,
-`weekdayNames`, `dayLabels`). They are locale **data**, not chrome: the right fix
-is to derive them from `Intl` the way `calendar` already does, which changes
-behaviour rather than wording, so it is deliberately not part of this mechanism.
+`datePicker`'s `monthNames`, `planner`'s `dayLabels` and `gantt`'s month ruler
+are still English arrays you override per call. They are locale **data** like the
+weekday names; the better fix for the first two is to derive them from `Intl` the
+way `calendar` already does, which changes behaviour rather than wording, so it
+is deliberately not part of this mechanism.
 
 ## Licence
 

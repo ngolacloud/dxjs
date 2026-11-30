@@ -249,6 +249,7 @@ calendar({ locale: "fr-FR", holidays: true, events });`,
       { name: "locale", type: "string", desc: "Intl names + built-in holiday set (default pt-AO)." },
       { name: "holidays", type: "boolean | provider", desc: "Built-in for locale, or your own (year)=>Holiday[]." },
       { name: "weekStart", type: "0 | 1", desc: "Sunday (default) or Monday." },
+      { name: "weekdayNames", type: "string[7]", desc: "Weekday header, SUNDAY FIRST (the component rotates it). Omit to take the locale's own names. European Portuguese needs it: CLDR abbreviates \"segunda\" to the whole word, so seven do not fit — the header clips with the full name on title until you pass a convention. App-wide: setUiLabels({ weekdayNames })." },
     ],
   },
   // ---- searchFilter (Ctrl+K) ----

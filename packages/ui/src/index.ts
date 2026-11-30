@@ -21,12 +21,15 @@ export {
   setUiLabels,
   uiLabels,
   uiLabel,
+  uiWeekdayNames,
   DEFAULT_UI_LABELS,
   type UiLabels,
   type UiLabelKey,
   type UiLabelParams,
   type UiLabelResolver,
   type UiLabelOverrides,
+  type UiLocaleNames,
+  type UiDictionary,
 } from "./labels.ts";
 
 export { virtualList, visibleRange } from "./virtual.ts";

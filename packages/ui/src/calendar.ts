@@ -8,7 +8,7 @@ import { signal } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, sizeClass, type Maybe, type Size, type Tone } from "./base.ts";
 import { holidaysFor, type Holiday, type HolidayProvider } from "./holidays.ts";
-import { uiLabel, type UiLabelOverrides } from "./labels.ts";
+import { uiLabel, uiWeekdayNames, type UiLabelOverrides } from "./labels.ts";
 
 export interface CalendarEvent {
   /** ISO date YYYY-MM-DD. */
@@ -29,6 +29,12 @@ export interface CalendarOptions {
   holidays?: boolean | HolidayProvider;
   /** 0=Sunday (default), 1=Monday. */
   weekStart?: 0 | 1;
+  /** The seven weekday names, **Sunday first** whatever `weekStart` is — the
+   *  component rotates them. Same shape and order as `datePicker`'s option.
+   *  Omit to take them from `locale` via `Intl`; set it application-wide instead
+   *  with `setUiLabels({ weekdayNames })`. European Portuguese needs it: CLDR's
+   *  abbreviation there is the whole word ("segunda", not "seg."). */
+  weekdayNames?: string[];
   size?: Size;
   /** Override this component's strings (wins over `setUiLabels`). */
   labels?: UiLabelOverrides;
@@ -39,12 +45,19 @@ const isoOf = (y: number, m0: number, d: number): string => `${y}-${pad2(m0 + 1)
 const dowOf = (y: number, m0: number, d: number): number => new Date(Date.UTC(y, m0, d)).getUTCDay();
 const daysIn = (y: number, m0: number): number => new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
 
-/** Localised weekday short names, rotated to `weekStart`. */
-function weekdayNames(locale: string, weekStart: 0 | 1): string[] {
+/** The locale's own weekday names, Sunday first.
+ *
+ *  Beware `weekday: "short"`: CLDR's abbreviation for EUROPEAN Portuguese
+ *  (`pt-PT`, `pt-AO`) is the whole word — "domingo", "segunda" … — where
+ *  Brazilian Portuguese gives "dom.", "seg.". Seven whole words do not fit a
+ *  seven-column grid, so `.dx-cal-wd` clips them with an ellipsis and keeps the
+ *  full name on `title`. The kit will not invent an abbreviation for a language
+ *  it does not know; pass `weekdayNames` (per call, or once via `setUiLabels`)
+ *  to use the convention you want. */
+function intlWeekdays(locale: string): string[] {
   const fmt = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   // 1970-01-04 is a Sunday (UTC); offset by the weekday index.
-  const names = Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(1970, 0, 4 + i))));
-  return names.slice(weekStart).concat(names.slice(0, weekStart));
+  return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(1970, 0, 4 + i))));
 }
 
 export function calendar(o: CalendarOptions): TemplateResult {
@@ -92,7 +105,12 @@ export function calendar(o: CalendarOptions): TemplateResult {
   };
 
   const titleFmt = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
-  const weekdays = weekdayNames(locale, weekStart);
+  // Per call → the application-wide `setUiLabels({ weekdayNames })` → the locale.
+  // A thunk, so a later `setUiLabels` re-derives the header in place.
+  const weekdays = (): string[] => {
+    const base = o.weekdayNames ?? uiWeekdayNames() ?? intlWeekdays(locale);
+    return base.slice(weekStart).concat(base.slice(0, weekStart));
+  };
 
   const cells = (): Array<number | null> => {
     const y = viewY();
@@ -138,7 +156,8 @@ export function calendar(o: CalendarOptions): TemplateResult {
       <span class="dx-cal-title">${() => titleFmt.format(new Date(Date.UTC(viewY(), viewM(), 1)))}</span>
       <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("nextMonth", undefined, o.labels)} @click=${() => move(1)}>›</button>
     </div>
-    <div class="dx-cal-grid dx-cal-dow">${weekdays.map((w) => html`<span class="dx-cal-wd">${w}</span>`)}</div>
+    <div class="dx-cal-grid dx-cal-dow">${() =>
+      weekdays().map((w) => html`<span class="dx-cal-wd" title=${w}>${w}</span>`)}</div>
     <div class="dx-cal-grid">${list(() => cells(), (d, i) => (d === null ? `e${i}` : isoOf(viewY(), viewM(), d)), dayCell)}</div>
   </div>`;
 }
