@@ -481,3 +481,74 @@ test("labels: translating AFTER mount retranslates the whole kit in place", () =
   setUiLabels(null);
   assert.ok(englishLeaks(host).leaked.length > 10, "setUiLabels(null) did not restore English");
 });
+
+// --- the resolver and the locale names together ---------------------------
+// `resolve` says HOW to look a label up; `weekdayNames` says WHAT the locale's
+// names are. They are orthogonal, so one object carries both. A bare
+// `setUiLabels(fn)` cannot carry the names — a resolver returns one string and
+// these are seven — and that bites exactly in European Portuguese, the locale
+// that needs them, so it is worth pinning down.
+test("labels: one object carries a resolver AND weekdayNames", () => {
+  const dict: Record<string, string> = { "ui.tablePrev": "‹ Anterior", "ui.tableNext": "Seguinte ›" };
+  setUiLabels({
+    resolve: (key) => dict[`ui.${key}`],
+    weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+  });
+
+  const table = body();
+  render(dataTable<Row>({ columns: COLS, rows: ROWS, rowKey: (r) => r.id, pageSize: 2 }), table);
+  const foot = table.querySelector(".dx-tbl-foot")!;
+  assert.match(foot.textContent!, /‹ Anterior/, "the resolver answered a label key");
+  assert.match(foot.textContent!, /Showing 1 – 2 of 3/, "and an unanswered key fell back to English");
+
+  const cal = body();
+  render(calendar({ locale: "pt-AO", value: "2026-11-15" }), cal);
+  assert.deepEqual(
+    [...cal.querySelectorAll(".dx-cal-wd")].map((e) => e.textContent),
+    ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+    "the same object supplied the weekday names",
+  );
+});
+
+test("labels: a bare resolver carries no weekdayNames — the locale's own are used", () => {
+  setUiLabels(() => undefined);
+  const cal = body();
+  render(calendar({ locale: "pt-AO", value: "2026-11-15" }), cal);
+  // Not blank, not English: the locale's own names, as if nothing were set.
+  assert.equal(cal.querySelector(".dx-cal-wd")!.textContent, "domingo");
+});
+
+test("labels: a spelled-out key beats the object's own resolver", () => {
+  setUiLabels({
+    tablePrev: "‹ Anterior",
+    resolve: () => "pt:resolvido",
+  });
+  const host = body();
+  render(dataTable<Row>({ columns: COLS, rows: ROWS, rowKey: (r) => r.id, pageSize: 2 }), host);
+  const foot = host.querySelector(".dx-tbl-foot")!;
+  // Explicit beats generic — the same rule as per-call `labels` beating the registry.
+  assert.match(foot.textContent!, /‹ Anterior/);
+  // …and the resolver still answers everything the object did not spell out.
+  assert.match(foot.textContent!, /pt:resolvido/);
+});
+
+test("labels: a per-call `labels` still beats both the key and the resolver", () => {
+  setUiLabels({ tableNext: "Seguinte ›", resolve: () => "pt:resolvido" });
+  const host = body();
+  render(
+    dataTable<Row>({ columns: COLS, rows: ROWS, rowKey: (r) => r.id, pageSize: 2, labels: { tableNext: "Avançar ›" } }),
+    host,
+  );
+  assert.match(host.querySelector(".dx-tbl-foot")!.textContent!, /Avançar ›/);
+});
+
+test("labels: the object form with a resolver retranslates after mount too", () => {
+  const host = body();
+  render(dataTable<Row>({ columns: COLS, rows: ROWS, rowKey: (r) => r.id, pageSize: 2 }), host);
+  const foot = host.querySelector(".dx-tbl-foot")!;
+  assert.match(foot.textContent!, /‹ Prev/);
+
+  setUiLabels({ resolve: (key) => (key === "tablePrev" ? "‹ Anterior" : undefined) });
+  assert.equal(host.querySelector(".dx-tbl-foot"), foot, "same node");
+  assert.match(foot.textContent!, /‹ Anterior/);
+});

@@ -239,8 +239,27 @@ export interface UiLocaleNames {
   weekdayNames?: string[];
 }
 
-/** What `setUiLabels` accepts: the labels you override, plus the locale data. */
-export type UiDictionary = Partial<UiLabels> & UiLocaleNames;
+/** What `setUiLabels` accepts: the labels you override, the locale data, and
+ *  optionally a resolver for the labels you have not spelled out here.
+ *
+ *  The two are orthogonal, which is why they fit in one object: `resolve` says
+ *  HOW to look a label key up, `weekdayNames` says WHAT the locale's names are —
+ *  and a resolver cannot answer the second, because it returns one string and
+ *  these are seven. Passing a bare function to `setUiLabels` is shorthand for
+ *  `{ resolve: fn }`; spell the object out when you need both:
+ *
+ *      setUiLabels({
+ *        resolve: (key, params) => myI18n.lookup(`ui.${key}`, params),
+ *        weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+ *      });
+ */
+export type UiDictionary = Partial<UiLabels> &
+  UiLocaleNames & {
+    /** Looks up the label keys you have not written out in this object. An
+     *  explicit key here wins over it; `undefined` from it falls through to the
+     *  English default. This is the bridge to an existing i18n layer. */
+    resolve?: UiLabelResolver;
+  };
 
 /** Parameters for a label's `{name}` placeholders. */
 export type UiLabelParams = Record<string, string | number>;
@@ -378,6 +397,15 @@ const registry = signal<UiDictionary | UiLabelResolver | null>(null);
  *
  *      setUiLabels((key, params) => myI18n.lookup(`ui.${key}`, params));
  *
+ *  A bare function carries labels only. To drive the labels from your i18n layer
+ *  AND set the locale names, put both in the object — `weekdayNames` is not a
+ *  label key, so no resolver can answer it:
+ *
+ *      setUiLabels({
+ *        resolve: (key, params) => myI18n.lookup(`ui.${key}`, params),
+ *        weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+ *      });
+ *
  *  Pass `null` to go back to the built-in English.
  *
  *  **Call it again whenever the language changes.** This is not a one-shot
@@ -408,8 +436,11 @@ export function uiLabels(): UiDictionary | UiLabelResolver | null {
  *  locale. Sunday first; the caller rotates. Reads the registry signal, so a
  *  later `setUiLabels` re-derives the header.
  *
- *  Only the dictionary form can carry it: a `UiLabelResolver` answers with a
- *  string, and these are an array of seven. */
+ *  It has to come from the object form: a resolver returns one string and these
+ *  are seven. Driving the labels from an i18n layer AND setting the names is
+ *  `setUiLabels({ resolve: fn, weekdayNames: [...] })` — a bare `setUiLabels(fn)`
+ *  carries no names, which matters most in European Portuguese, the locale that
+ *  needs them. */
 export function uiWeekdayNames(): string[] | undefined {
   const src = registry();
   if (typeof src === "function" || src == null) return undefined;
@@ -433,7 +464,11 @@ export function uiLabel(key: UiLabelKey, params?: UiLabelParams, overrides?: UiL
   const own = overrides?.[key];
   if (own != null) return interpolate(own, params);
   const src = registry();
-  const hit = typeof src === "function" ? src(key, params) : src?.[key];
+  // A bare function IS the resolver; an object may carry one under `resolve`,
+  // and its own spelled-out key wins over it — explicit beats generic, the same
+  // rule as a per-call `labels` beating the registry.
+  const hit =
+    typeof src === "function" ? src(key, params) : (src?.[key] ?? src?.resolve?.(key, params));
   // A resolver gets the params and may interpolate itself; re-running the plain
   // `{name}` replace on its answer is idempotent when it already did.
   if (hit != null) return interpolate(hit, params);

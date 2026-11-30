@@ -49,7 +49,7 @@ all `@dxjs/*` packages share one version line.
 
   **Backwards compatible.** `dataTable({ columns, rows, rowKey })` still compiles
   and still shows English, and so does every other existing call. The `@dxjs/ui`
-  bundle grows 30834 → 32252 B gzip (+1.4 KB), inside the unchanged 34816 B budget.
+  bundle grows 30834 → 32264 B gzip (+1.4 KB), inside the unchanged 34816 B budget.
 
   Still per-call only, and deliberately so: `datePicker`'s `monthNames` /
   `weekdayNames`, `planner`'s `dayLabels` and `gantt`'s month ruler are locale
@@ -62,8 +62,26 @@ all `@dxjs/*` packages share one version line.
   first**, whatever `weekStart` is, matching `datePicker`'s existing per-call
   option. `calendar`, `datePicker` and `dateRangePicker` all read it, each still
   takes its own `weekdayNames` per call (which wins), and both doors re-derive a
-  mounted header in place. `UiDictionary` is what `setUiLabels` now accepts
-  (`Partial<UiLabels> & UiLocaleNames`); a resolver still answers label keys only.
+  mounted header in place. `UiDictionary` is what `setUiLabels` now accepts:
+  `Partial<UiLabels> & UiLocaleNames`, plus an optional `resolve`.
+
+  A resolver answers a label key with one string, and these are seven, so no
+  resolver can carry them — and the two are not alternatives anyway: `resolve`
+  says *how to look a label up*, `weekdayNames` says *what the locale's names
+  are*. One object carries both, and `setUiLabels(fn)` is shorthand for
+  `{ resolve: fn }`:
+
+  ```ts
+  setUiLabels({
+    resolve: (key, params) => myI18n.lookup(`ui.${key}`, params),
+    weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+  });
+  ```
+
+  A key spelled out in the object wins over its own `resolve`; a per-call
+  `labels` still wins over both. Without this, an application in European
+  Portuguese — the locale that needs `weekdayNames` at all — had to choose
+  between driving the kit from its i18n layer and having a readable calendar.
 
 - **@dxjs/ui ships a README.** The package listed one in `files` but never had one.
 

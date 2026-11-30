@@ -71,8 +71,9 @@ function setLocale(lang) {
 
 Miss this and a language picker leaves every mounted table, calendar and date
 picker in the old language until the page reloads. (With the resolver form below
-you need neither line: `myI18n.setLocale` alone retranslates the kit, as long as
-the resolver reads a reactive locale.)
+your own `setLocale` retranslates the **labels** by itself, as long as the
+resolver reads a reactive locale — but see the warning there about
+`weekdayNames`, which no resolver can carry.)
 
 Pass `null` to go back to the built-in English.
 
@@ -87,7 +88,8 @@ dataTable({
 });
 ```
 
-Resolution order is **per-call `labels` → registry → English default**.
+Resolution order is **per-call `labels` → the registry's own key → the
+registry's `resolve` → English default**.
 
 ### Driving it from `@dxjs/i18n` (or any i18n layer)
 
@@ -110,7 +112,32 @@ setUiLabels((key, params) => {
 ```
 
 Because `i18n.t` reads the locale signal and the kit reads labels inside binding
-thunks, `i18n.setLocale("fr")` alone retranslates the whole UI.
+thunks, `i18n.setLocale("fr")` alone retranslates every **label**.
+
+#### A bare resolver carries no `weekdayNames`
+
+A resolver answers a label key with one string; `weekdayNames` is seven, so no
+resolver can supply it. The two are not alternatives — `resolve` says *how to
+look a label up*, `weekdayNames` says *what the locale's names are* — so put
+both in the one object:
+
+```ts
+setUiLabels({
+  resolve: (key, params) => lookup(`ui.${key}`, params),
+  weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+});
+```
+
+A spelled-out key in that object wins over its own `resolve`, and a per-call
+`labels` still wins over both. Passing a bare function stays shorthand for
+`{ resolve: fn }`.
+
+This matters most in the language that needed `weekdayNames` in the first place:
+an application in European Portuguese that reaches for the resolver and stops
+there gets its labels translated and its calendar still showing "domingo
+segunda terça…" clipped to fit. If you set `weekdayNames`, you are back to
+calling `setUiLabels` yourself whenever the language changes, because that is
+the call that carries them.
 
 ### Interpolation
 
