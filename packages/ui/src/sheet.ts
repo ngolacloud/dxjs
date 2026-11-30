@@ -7,6 +7,7 @@
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe } from "./base.ts";
 import { icon, type IconName } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Bottom sheet ----------------------------------------------------------
 export interface BottomSheetOptions {
@@ -15,6 +16,8 @@ export interface BottomSheetOptions {
   title?: string;
   body: Maybe<TemplateResult | string>;
   footer?: Maybe<TemplateResult>;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A panel that slides up from the bottom edge over a backdrop. A grab handle
@@ -40,7 +43,7 @@ export function bottomSheet(o: BottomSheetOptions): TemplateResult {
     >
       <div class="dx-sheet-grab" aria-hidden="true"></div>
       ${o.title
-        ? html`<header class="dx-sheet-head"><h2 class="dx-sheet-title" id=${titleId}>${o.title}</h2><button class="dx-sheet-x" type="button" aria-label="Close" @click=${() => o.onClose?.()}>${icon("x", { size: 18 })}</button></header>`
+        ? html`<header class="dx-sheet-head"><h2 class="dx-sheet-title" id=${titleId}>${o.title}</h2><button class="dx-sheet-x" type="button" aria-label=${() => uiLabel("close", undefined, o.labels)} @click=${() => o.onClose?.()}>${icon("x", { size: 18 })}</button></header>`
         : ""}
       <div class="dx-sheet-body">${() => read(o.body)}</div>
       ${o.footer ? html`<footer class="dx-sheet-foot">${() => read(o.footer!)}</footer>` : ""}
@@ -64,6 +67,8 @@ export interface ActionSheetOptions {
   actions: Maybe<SheetAction[]>;
   /** Label for the cancel row (default "Cancel"). */
   cancelLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A bottom stack of large touch actions plus a cancel row. Escape, a backdrop
@@ -94,7 +99,7 @@ export function actionSheet(o: ActionSheetOptions): TemplateResult {
     @keydown=${onKey}
   >
     <div class="dx-as-backdrop" @click=${() => o.onClose?.()}></div>
-    <div class="dx-as-dock" role="menu" aria-label=${o.title ?? "Actions"}>
+    <div class="dx-as-dock" role="menu" aria-label=${() => o.title ?? uiLabel("actionsTitle", undefined, o.labels)}>
       <div class="dx-as-grab" aria-hidden="true"></div>
       <div class="dx-as-sheet">
         ${o.title ? html`<div class="dx-as-title" id=${titleId} role="presentation">${o.title}</div>` : ""}
@@ -104,7 +109,7 @@ export function actionSheet(o: ActionSheetOptions): TemplateResult {
           actionView,
         )}
       </div>
-      <button class="dx-as-cancel" type="button" @click=${() => o.onClose?.()}>${o.cancelLabel ?? "Cancel"}</button>
+      <button class="dx-as-cancel" type="button" @click=${() => o.onClose?.()}>${() => o.cancelLabel ?? uiLabel("cancel", undefined, o.labels)}</button>
     </div>
   </div>`;
 }

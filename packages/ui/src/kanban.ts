@@ -6,6 +6,7 @@
 import { signal } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, type Maybe, type Tone } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 export interface KanbanCard {
   id: string;
@@ -36,6 +37,8 @@ export interface KanbanOptions {
   /** Enable HTML5 drag-and-drop in addition to the ◀/▶ buttons (default true). */
   draggable?: boolean;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A kanban board. Each card carries ◀/▶ buttons that move it to the adjacent
@@ -81,7 +84,7 @@ export function kanban(o: KanbanOptions): TemplateResult {
         <button
           class="dx-kb-move"
           type="button"
-          aria-label=${() => (prev() ? `Move card to ${prev()!.title}` : "No previous column")}
+          aria-label=${() => (prev() ? uiLabel("cardMoveTo", { column: prev()!.title }, o.labels) : uiLabel("cardNoPrevColumn", undefined, o.labels))}
           ?disabled=${() => !prev()}
           @click=${() => {
             const p = prev();
@@ -91,7 +94,7 @@ export function kanban(o: KanbanOptions): TemplateResult {
         <button
           class="dx-kb-move"
           type="button"
-          aria-label=${() => (next() ? `Move card to ${next()!.title}` : "No next column")}
+          aria-label=${() => (next() ? uiLabel("cardMoveTo", { column: next()!.title }, o.labels) : uiLabel("cardNoNextColumn", undefined, o.labels))}
           ?disabled=${() => !next()}
           @click=${() => {
             const n = next();
@@ -125,7 +128,7 @@ export function kanban(o: KanbanOptions): TemplateResult {
       <ul class="dx-kb-list">${list(() => liveCards(col.id), (c) => c.id, (c) => card(col.id, c))}</ul>
     </section>`;
 
-  return html`<div class="dx-kb" role="group" aria-label=${o.ariaLabel ?? "Board"}>${list(
+  return html`<div class="dx-kb" role="group" aria-label=${() => o.ariaLabel ?? uiLabel("boardLabel", undefined, o.labels)}>${list(
     () => cols(),
     (c) => c.id,
     column,

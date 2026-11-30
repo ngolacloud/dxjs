@@ -7,6 +7,7 @@
 
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, type Maybe, type Tone } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 const DAY_MS = 86_400_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -67,6 +68,8 @@ export interface GanttOptions {
   /** ISO date for the "today" marker. Drawn only if inside the range. */
   today?: string;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 const H = 16;
@@ -143,7 +146,7 @@ export function gantt(o: GanttOptions): TemplateResult {
         <span class="dx-gantt-name-sub">${t.assignee ? html`<span class="dx-gantt-who">${t.assignee}</span>` : ""}${sub}</span>
       </div>
       <div class="dx-gantt-cell" role="gridcell">
-        <svg class="dx-gantt-track" viewBox=${`0 0 100 ${H}`} preserveAspectRatio="none" role="img" aria-label=${`${t.label}: ${t.start} to ${t.end}`}>
+        <svg class="dx-gantt-track" viewBox=${`0 0 100 ${H}`} preserveAspectRatio="none" role="img" aria-label=${() => uiLabel("ganttBarLabel", { label: t.label, start: t.start, end: t.end }, o.labels)}>
           ${tp != null ? html`<line class="dx-gantt-today" x1=${tp} y1="0" x2=${tp} y2=${H}></line>` : ""}
           <rect class=${cx("dx-gantt-bar", t.tone && `is-${t.tone}`)} x=${g.x} y="3" width=${g.width} height=${H - 6} rx="2"></rect>
           ${prog != null
@@ -178,9 +181,9 @@ export function gantt(o: GanttOptions): TemplateResult {
     return html`<div class="dx-gantt-labels">${ts.map((t) => html`<span class="dx-gantt-lbl">${t.label}</span>`)}</div>`;
   };
 
-  return html`<div class="dx-gantt" role="grid" aria-label=${o.ariaLabel ?? "Timeline"}>
+  return html`<div class="dx-gantt" role="grid" aria-label=${() => o.ariaLabel ?? uiLabel("timelineLabel", undefined, o.labels)}>
     <div class="dx-gantt-head" role="row">
-      <div class="dx-gantt-name dx-gantt-corner" role="columnheader">Task</div>
+      <div class="dx-gantt-name dx-gantt-corner" role="columnheader">${() => uiLabel("ganttTask", undefined, o.labels)}</div>
       <div class="dx-gantt-cell dx-gantt-scale" role="columnheader">${() => months()}${() => axis()}${() => labels()}</div>
     </div>
     ${list(() => read(o.tasks), (t) => t.id, bar)}

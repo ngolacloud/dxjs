@@ -1,0 +1,375 @@
+// @dxjs/ui/labels — the kit's user-facing strings, overridable.
+//
+// Every component ships English defaults, so `dataTable({columns, rows, rowKey})`
+// keeps working untouched. To translate the kit you have two levers:
+//
+//   1. `setUiLabels(dict)` — one call per application, at start-up. Partial: the
+//      keys you leave out stay English.
+//   2. `labels: {…}` on a single component call — wins over the registry, for the
+//      one table that needs different wording.
+//
+// Resolution order is: per-call `labels` → registry → English default.
+//
+// The registry is a @dxjs/core signal, so `setUiLabels` mid-session re-derives
+// every binding that read a label — components read labels inside thunks, which is
+// what makes a live language switcher work without remounting.
+//
+// Interpolation is `{name}` by plain string replacement — no `eval`, no
+// `new Function`, no template compilation of data, so it runs under a strict CSP
+// (the same rule @dxjs/i18n follows).
+//
+// ZERO COST WHEN NOT USED: this module does NOT import @dxjs/i18n. The package
+// keeps its three dependencies (@dxjs/core, @dxjs/dom, @dxjs/component). To drive
+// the kit from @dxjs/i18n, bridge it yourself in one line — see the README.
+
+import { signal } from "@dxjs/core";
+
+/** Every user-facing string the kit renders. Values may contain `{name}`
+ *  placeholders; the component passes the matching parameters. */
+export interface UiLabels {
+  // --- shared across components ------------------------------------------
+  /** Placeholder of a search box (appShell, dataTable, searchFilter). */
+  searchPlaceholder: string;
+  /** Accessible name of a search box. */
+  searchLabel: string;
+  /** Accessible name of a "remove this item" button. `{name}` = the item. */
+  remove: string;
+  /** Accessible name of a dismiss button (alert, toast). */
+  dismiss: string;
+  /** Accessible name of a close button (modal, drawer, actionSheet). */
+  close: string;
+  /** Cancel action (popconfirm, actionSheet). */
+  cancel: string;
+  /** Confirm action (popconfirm). */
+  confirm: string;
+  /** Accessible name of the spinner. */
+  loading: string;
+  /** Accessible name of a previous-page button (dataTable, pagination). */
+  prevPage: string;
+  /** Accessible name of a next-page button (dataTable, pagination). */
+  nextPage: string;
+  /** Accessible name of a previous-month button (calendar, datePicker, dateRange). */
+  prevMonth: string;
+  /** Accessible name of a next-month button (calendar, datePicker, dateRange). */
+  nextMonth: string;
+
+  // --- appShell -----------------------------------------------------------
+  /** Accessible name of the sidebar nav. */
+  shellNavLabel: string;
+  /** Accessible name of the burger button. */
+  shellNavToggle: string;
+
+  // --- dataTable ----------------------------------------------------------
+  /** Accessible name of the search box when the table has no title. */
+  tableSearchLabel: string;
+  /** Accessible name of the search box when it has one. `{title}` = the title. */
+  tableSearchLabelOf: string;
+  /** Accessible name of the `<table>` when it has no title. */
+  tableLabel: string;
+  /** Accessible name of `tableList`'s `<table>` when it has no title. */
+  tableListLabel: string;
+  /** Shown instead of rows when the filter matches nothing. */
+  tableEmpty: string;
+  /** The footer range. `{from}`, `{to}`, `{total}`. */
+  tableRange: string;
+  /** The footer previous-page button's text. */
+  tablePrev: string;
+  /** The footer next-page button's text. */
+  tableNext: string;
+  /** The footer page counter. `{page}`, `{count}`. */
+  tablePageOf: string;
+
+  // --- pagination ---------------------------------------------------------
+  /** Accessible name of the `<nav>`. */
+  paginationLabel: string;
+  /** The optional range label. `{from}`, `{to}`, `{total}`. */
+  paginationRange: string;
+  /** Accessible name of a numbered page button. `{page}`. */
+  paginationPage: string;
+  /** Text beside the rows-per-page select. */
+  paginationRows: string;
+  /** Accessible name of the rows-per-page select. */
+  paginationRowsPerPage: string;
+
+  // --- exportMenu ---------------------------------------------------------
+  exportLabel: string;
+  exportCsv: string;
+  exportXls: string;
+  exportXlsx: string;
+
+  // --- upload -------------------------------------------------------------
+  /** The emphasised half of the dropzone prompt. */
+  uploadAction: string;
+  /** The rest of the dropzone prompt. */
+  uploadHint: string;
+  /** Byte units used by `formatBytes`. */
+  byteB: string;
+  byteKB: string;
+  byteMB: string;
+  byteGB: string;
+  byteTB: string;
+
+  // --- searchFilter -------------------------------------------------------
+  filterFilters: string;
+  filterGroupBy: string;
+  /** First half of a suggestion: `Search <field> for “q”`. */
+  filterSuggestPrefix: string;
+  /** Second half, between the field and the query. */
+  filterSuggestInfix: string;
+
+  // --- select2 ------------------------------------------------------------
+  selectPlaceholder: string;
+  /** Placeholder of the option filter inside the panel. */
+  selectFilterPlaceholder: string;
+  /** Accessible name of that filter. */
+  selectFilterLabel: string;
+  /** Shown when no option matches. */
+  selectNoMatches: string;
+
+  // --- datePicker / dateRange / timer -------------------------------------
+  datePlaceholder: string;
+  rangePlaceholder: string;
+  timerStart: string;
+  timerPause: string;
+  timerReset: string;
+
+  // --- commandPalette -----------------------------------------------------
+  commandPlaceholder: string;
+  /** Accessible name of the input (the placeholder without its ellipsis). */
+  commandInputLabel: string;
+  commandEmpty: string;
+  /** Accessible name of the dialog. */
+  commandPaletteLabel: string;
+  /** Accessible name of the result list. */
+  commandListLabel: string;
+
+  // --- toastHost ----------------------------------------------------------
+  notificationsLabel: string;
+
+  // --- carousel -----------------------------------------------------------
+  carouselLabel: string;
+  slidePrev: string;
+  slideNext: string;
+  /** Accessible name of a dot. `{n}` = the 1-based slide number. */
+  slideN: string;
+
+  // --- stepper ------------------------------------------------------------
+  decrease: string;
+  increase: string;
+
+  // --- nav ----------------------------------------------------------------
+  breadcrumbLabel: string;
+  navigationLabel: string;
+
+  // --- kanban -------------------------------------------------------------
+  boardLabel: string;
+  /** `{column}` = the destination column's title. */
+  cardMoveTo: string;
+  cardNoPrevColumn: string;
+  cardNoNextColumn: string;
+
+  // --- gantt --------------------------------------------------------------
+  /** The corner column header. */
+  ganttTask: string;
+  /** Accessible name of the chart. */
+  timelineLabel: string;
+  /** Accessible name of one bar. `{label}`, `{start}`, `{end}`. */
+  ganttBarLabel: string;
+
+  // --- planner ------------------------------------------------------------
+  plannerLabel: string;
+
+  // --- taskPanel ----------------------------------------------------------
+  tasksTitle: string;
+  tasksEmpty: string;
+  /** `{priority}` = the priority name. */
+  taskPriority: string;
+
+  // --- timePicker ---------------------------------------------------------
+  timePlaceholder: string;
+  timeLabel: string;
+  am: string;
+  pm: string;
+
+  // --- pullToRefresh ------------------------------------------------------
+  refresh: string;
+  refreshing: string;
+  pullToRefresh: string;
+
+  // --- tagInput -----------------------------------------------------------
+  addTag: string;
+
+  // --- actionSheet --------------------------------------------------------
+  actionsTitle: string;
+}
+
+export type UiLabelKey = keyof UiLabels;
+
+/** Parameters for a label's `{name}` placeholders. */
+export type UiLabelParams = Record<string, string | number>;
+
+/** A function that resolves a label, or returns undefined to fall through to the
+ *  English default. This is the bridge for an external i18n layer. */
+export type UiLabelResolver = (key: UiLabelKey, params?: UiLabelParams) => string | undefined;
+
+/** What a component accepts in its `labels` option: a partial dictionary. */
+export type UiLabelOverrides = Partial<UiLabels>;
+
+/** The built-in English strings. Frozen: this is the fallback of last resort. */
+export const DEFAULT_UI_LABELS: Readonly<UiLabels> = Object.freeze({
+  searchPlaceholder: "Search…",
+  searchLabel: "Search",
+  remove: "Remove {name}",
+  dismiss: "Dismiss",
+  close: "Close",
+  cancel: "Cancel",
+  confirm: "Confirm",
+  loading: "Loading",
+  prevPage: "Previous page",
+  nextPage: "Next page",
+  prevMonth: "Previous month",
+  nextMonth: "Next month",
+
+  shellNavLabel: "Primary",
+  shellNavToggle: "Toggle navigation",
+
+  tableSearchLabel: "Search records",
+  tableSearchLabelOf: "Search {title}",
+  tableLabel: "Data table",
+  tableListLabel: "Data",
+  tableEmpty: "No records match your filter.",
+  tableRange: "Showing {from} – {to} of {total}",
+  tablePrev: "‹ Prev",
+  tableNext: "Next ›",
+  tablePageOf: "Page {page} / {count}",
+
+  paginationLabel: "Pagination",
+  paginationRange: "{from}–{to} of {total}",
+  paginationPage: "Page {page}",
+  paginationRows: "Rows",
+  paginationRowsPerPage: "Rows per page",
+
+  exportLabel: "Export",
+  exportCsv: "CSV",
+  exportXls: "Excel (.xls)",
+  exportXlsx: "Excel (.xlsx)",
+
+  uploadAction: "Click to upload",
+  uploadHint: "or drag and drop",
+  byteB: "B",
+  byteKB: "KB",
+  byteMB: "MB",
+  byteGB: "GB",
+  byteTB: "TB",
+
+  filterFilters: "Filters",
+  filterGroupBy: "Group By",
+  filterSuggestPrefix: "Search",
+  filterSuggestInfix: "for",
+
+  selectPlaceholder: "Select…",
+  selectFilterPlaceholder: "Filter…",
+  selectFilterLabel: "Filter options",
+  selectNoMatches: "No matches",
+
+  datePlaceholder: "Pick a date",
+  rangePlaceholder: "Pick a range",
+  timerStart: "Start",
+  timerPause: "Pause",
+  timerReset: "Reset",
+
+  commandPlaceholder: "Type a command or search…",
+  commandInputLabel: "Type a command or search",
+  commandEmpty: "No results found.",
+  commandPaletteLabel: "Command palette",
+  commandListLabel: "Commands",
+
+  notificationsLabel: "Notifications",
+
+  carouselLabel: "Carousel",
+  slidePrev: "Previous slide",
+  slideNext: "Next slide",
+  slideN: "Slide {n}",
+
+  decrease: "Decrease",
+  increase: "Increase",
+
+  breadcrumbLabel: "Breadcrumb",
+  navigationLabel: "Navigation",
+
+  boardLabel: "Board",
+  cardMoveTo: "Move card to {column}",
+  cardNoPrevColumn: "No previous column",
+  cardNoNextColumn: "No next column",
+
+  ganttTask: "Task",
+  timelineLabel: "Timeline",
+  ganttBarLabel: "{label}: {start} to {end}",
+
+  plannerLabel: "Weekly agenda",
+
+  tasksTitle: "Tasks",
+  tasksEmpty: "No tasks.",
+  taskPriority: "Priority: {priority}",
+
+  timePlaceholder: "Select time",
+  timeLabel: "Time",
+  am: "AM",
+  pm: "PM",
+
+  refresh: "Refresh",
+  refreshing: "Refreshing…",
+  pullToRefresh: "Pull to refresh",
+
+  addTag: "Add a tag",
+
+  actionsTitle: "Actions",
+} satisfies UiLabels);
+
+// The application-wide override. A signal, so a later `setUiLabels` re-derives
+// every binding that read a label.
+const registry = signal<UiLabelOverrides | UiLabelResolver | null>(null);
+
+/** Install the kit's strings for the whole application. Call it once at start-up.
+ *
+ *  Pass a partial dictionary — the keys you leave out stay English:
+ *
+ *      setUiLabels({ tablePrev: "‹ Anterior", tableNext: "Seguinte ›" });
+ *
+ *  …or a resolver, to drive the kit from an existing i18n layer. Return undefined
+ *  for a key you do not translate and the English default applies:
+ *
+ *      setUiLabels((key, params) => myI18n.lookup(`ui.${key}`, params));
+ *
+ *  Pass `null` to go back to the built-in English. */
+export function setUiLabels(source: UiLabelOverrides | UiLabelResolver | null): void {
+  registry.set(source);
+}
+
+/** The override currently installed, or null. */
+export function uiLabels(): UiLabelOverrides | UiLabelResolver | null {
+  return registry();
+}
+
+/** Substitute `{name}` placeholders. A plain string replace, never code. */
+function interpolate(str: string, params?: UiLabelParams): string {
+  if (!params) return str;
+  return str.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole,
+  );
+}
+
+/** Resolve one label: per-call `overrides` → registry → English default.
+ *
+ *  Reads the registry signal, so calling this inside a binding thunk — which is
+ *  what the components do — makes the text re-derive when `setUiLabels` runs. */
+export function uiLabel(key: UiLabelKey, params?: UiLabelParams, overrides?: UiLabelOverrides): string {
+  const own = overrides?.[key];
+  if (own != null) return interpolate(own, params);
+  const src = registry();
+  const hit = typeof src === "function" ? src(key, params) : src?.[key];
+  // A resolver gets the params and may interpolate itself; re-running the plain
+  // `{name}` replace on its answer is idempotent when it already did.
+  if (hit != null) return interpolate(hit, params);
+  return interpolate(DEFAULT_UI_LABELS[key], params);
+}

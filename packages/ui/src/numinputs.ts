@@ -8,6 +8,7 @@ import { effect, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, sizeClass, type Maybe, type Size } from "./base.ts";
 import { icon } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Slider ----------------------------------------------------------------
 export interface SliderOptions {
@@ -89,6 +90,8 @@ export interface NumberInputOptions {
   disabled?: Maybe<boolean>;
   size?: Size;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A number field flanked by − and + buttons that step and clamp to [min, max].
@@ -125,7 +128,7 @@ export function numberInput(o: NumberInputOptions): TemplateResult {
     <button
       class="dx-num-btn dx-num-dec"
       type="button"
-      aria-label="Decrease"
+      aria-label=${() => uiLabel("decrease", undefined, o.labels)}
       ?disabled=${() => read(o.disabled ?? false) || atMin()}
       @click=${() => nudge(-step)}
     >−</button>
@@ -144,7 +147,7 @@ export function numberInput(o: NumberInputOptions): TemplateResult {
     <button
       class="dx-num-btn dx-num-inc"
       type="button"
-      aria-label="Increase"
+      aria-label=${() => uiLabel("increase", undefined, o.labels)}
       ?disabled=${() => read(o.disabled ?? false) || atMax()}
       @click=${() => nudge(step)}
     >${icon("plus", { size: 16 })}</button>

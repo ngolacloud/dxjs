@@ -7,6 +7,7 @@
 import { signal, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { cx } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 export interface SearchField {
   key: string;
@@ -37,6 +38,8 @@ export interface SearchFilterOptions {
   placeholder?: string;
   /** Bind Ctrl/Cmd+K to focus the search input. Default true. */
   hotkey?: boolean;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** Pure matcher with Odoo semantics: OR within a field's facets, AND across
@@ -53,6 +56,9 @@ export function matchFacets<T>(row: T, facets: Facet[], get: (row: T, field: str
 }
 
 export function searchFilter(o: SearchFilterOptions): TemplateResult {
+  // Labels resolve per read, so `setUiLabels` re-derives the text.
+  const t = (key: Parameters<typeof uiLabel>[0], params?: Parameters<typeof uiLabel>[1]): string =>
+    uiLabel(key, params, o.labels);
   const q = signal("");
   const facets = signal<Facet[]>([]);
   const filters = signal<string[]>([]);
@@ -108,7 +114,7 @@ export function searchFilter(o: SearchFilterOptions): TemplateResult {
   }
 
   const facetChip = (f: Facet, i: number): TemplateResult =>
-    html`<span class="dx-sf-facet"><span class="dx-sf-facet-field">${f.label}</span>${f.value}<button class="dx-sf-facet-x" type="button" aria-label=${`Remove ${f.label}: ${f.value}`} @click=${() => removeFacet(i)}>×</button></span>`;
+    html`<span class="dx-sf-facet"><span class="dx-sf-facet-field">${f.label}</span>${f.value}<button class="dx-sf-facet-x" type="button" aria-label=${() => t("remove", { name: `${f.label}: ${f.value}` })} @click=${() => removeFacet(i)}>×</button></span>`;
 
   const menuBtn = (which: "filters" | "groupby", label: string, defs: FilterDef[], sig: typeof filters): TemplateResult => html`
     <div class="dx-sf-menu">
@@ -137,8 +143,8 @@ export function searchFilter(o: SearchFilterOptions): TemplateResult {
         type="text"
         role="combobox"
         aria-expanded=${() => (suggest() ? "true" : "false")}
-        aria-label="Search"
-        placeholder=${o.placeholder ?? "Search…"}
+        aria-label=${() => t("searchLabel")}
+        placeholder=${() => o.placeholder ?? t("searchPlaceholder")}
         .value=${() => q()}
         ref=${(el: Element) => (inputEl = el as HTMLInputElement)}
         @input=${(e: Event) => {
@@ -150,12 +156,12 @@ export function searchFilter(o: SearchFilterOptions): TemplateResult {
       />
       <kbd class="dx-sf-kbd" aria-hidden="true">⌘K</kbd>
     </div>
-    ${o.filters?.length ? menuBtn("filters", "Filters", o.filters, filters) : ""}
-    ${o.groupBy?.length ? menuBtn("groupby", "Group By", o.groupBy, groupBy) : ""}
+    ${o.filters?.length ? menuBtn("filters", t("filterFilters"), o.filters, filters) : ""}
+    ${o.groupBy?.length ? menuBtn("groupby", t("filterGroupBy"), o.groupBy, groupBy) : ""}
     <div class="dx-sf-suggest" role="listbox" ?hidden=${() => !suggest()}>${() =>
       q().trim()
         ? o.fields.map(
-            (f) => html`<button class="dx-sf-sugg" role="option" type="button" @click=${() => addFacet(f)}>Search <b>${f.label}</b> for “<span class="dx-sf-q">${() => q()}</span>”</button>`,
+            (f) => html`<button class="dx-sf-sugg" role="option" type="button" @click=${() => addFacet(f)}>${() => t("filterSuggestPrefix")} <b>${f.label}</b> ${() => t("filterSuggestInfix")} “<span class="dx-sf-q">${() => q()}</span>”</button>`,
           )
         : ""}</div>
   </div>`;

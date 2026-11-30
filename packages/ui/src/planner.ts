@@ -6,6 +6,7 @@
 
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, type Maybe, type Tone } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 /** Parse "HH:MM" into minutes-from-midnight. */
 const toMin = (hhmm: string): number => {
@@ -53,6 +54,8 @@ export interface PlannerOptions {
   /** Current time "HH:MM" — draws a "now" line in the today column. */
   now?: string;
   onSelect?: (id: string) => void;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 const DEFAULT_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -108,7 +111,7 @@ export function planner(o: PlannerOptions): TemplateResult {
       )}
     </div>`;
 
-  return html`<div class="dx-plan" role="grid" aria-label="Weekly agenda">
+  return html`<div class="dx-plan" role="grid" aria-label=${() => uiLabel("plannerLabel", undefined, o.labels)}>
     <div class="dx-plan-head" role="row">
       <div class="dx-plan-gutter-head" role="columnheader"></div>
       ${order.map((d) => html`<div class=${cx("dx-plan-col-head", d === o.todayDay && "is-today")} role="columnheader"><span class="dx-plan-col-day">${labels[d]}</span>${o.dayDates?.[d] ? html`<span class="dx-plan-col-date">${o.dayDates[d]}</span>` : ""}</div>`)}

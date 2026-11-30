@@ -9,6 +9,7 @@ import { signal } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, sizeClass, type Maybe, type Size } from "./base.ts";
 import { icon } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 /** Build the selectable "HH:MM" slots from 00:00 up to 23:59 at `step` minutes.
  *  Pure and deterministic, so it is unit-testable on its own. `step` is clamped
@@ -26,11 +27,11 @@ export function buildSlots(step: number): string[] {
 
 /** Format a 24h "HH:MM" for display. With `hour12`, render 12-hour am/pm; the
  *  stored value stays 24h regardless. */
-function formatTime(hhmm: string, hour12: boolean): string {
+function formatTime(hhmm: string, hour12: boolean, labels?: UiLabelOverrides): string {
   const [h, m] = hhmm.split(":");
   if (!hour12) return `${h}:${m}`;
   const hour = Number(h);
-  const period = hour < 12 ? "AM" : "PM";
+  const period = hour < 12 ? uiLabel("am", undefined, labels) : uiLabel("pm", undefined, labels);
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${h12}:${m} ${period}`;
 }
@@ -49,6 +50,8 @@ export interface TimePickerOptions {
   /** Face text when no value is set. */
   placeholder?: string;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A time-of-day picker. The face button shows the formatted time (or the
@@ -67,7 +70,7 @@ export function timePicker(o: TimePickerOptions): TemplateResult {
   const selectedIndex = (): number => slots.indexOf(current());
   const faceText = (): string => {
     const v = current();
-    return v ? formatTime(v, hour12) : (o.placeholder ?? "Select time");
+    return v ? formatTime(v, hour12, o.labels) : (o.placeholder ?? uiLabel("timePlaceholder", undefined, o.labels));
   };
 
   const close = (): void => {
@@ -115,7 +118,7 @@ export function timePicker(o: TimePickerOptions): TemplateResult {
       aria-selected=${() => (current() === slot ? "true" : "false")}
       @click=${() => choose(slot)}
       @mouseenter=${() => active.set(i)}
-    >${() => formatTime(slot, hour12)}</button>`;
+    >${() => formatTime(slot, hour12, o.labels)}</button>`;
 
   return html`<div
     class=${cx("dx-tmp", sizeClass(o.size))}
@@ -142,7 +145,7 @@ export function timePicker(o: TimePickerOptions): TemplateResult {
       class="dx-tmp-pop"
       id=${listId}
       role="listbox"
-      aria-label=${o.ariaLabel ?? "Time"}
+      aria-label=${() => o.ariaLabel ?? uiLabel("timeLabel", undefined, o.labels)}
       ?hidden=${() => !open()}
     >${list(() => slots, (slot) => slot, optView)}</div>
   </div>`;

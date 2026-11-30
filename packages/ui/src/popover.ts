@@ -11,6 +11,7 @@ import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { button } from "./controls.ts";
 import { icon, type IconName } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 /** Close the root when focus moves outside it (no document-level listener). */
 const closeOnFocusOut = (e: FocusEvent, close: () => void): void => {
@@ -78,6 +79,8 @@ export interface PopconfirmOptions {
   tone?: Tone;
   onConfirm: () => void;
   onCancel?: () => void;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A popover that asks for confirmation before a (usually destructive) action.
@@ -130,8 +133,8 @@ export function popconfirm(o: PopconfirmOptions): TemplateResult {
       </div>
       ${o.message ? html`<p class="dx-popconfirm-msg">${o.message}</p>` : ""}
       <div class="dx-popconfirm-actions">
-        ${button({ label: o.cancelLabel ?? "Cancel", variant: "subtle", size: "sm", onClick: () => cancel() })}
-        ${button({ label: o.confirmLabel ?? "Confirm", variant: confirmVariant, size: "sm", onClick: () => confirm() })}
+        ${button({ label: o.cancelLabel ?? uiLabel("cancel", undefined, o.labels), variant: "subtle", size: "sm", onClick: () => cancel() })}
+        ${button({ label: o.confirmLabel ?? uiLabel("confirm", undefined, o.labels), variant: confirmVariant, size: "sm", onClick: () => confirm() })}
       </div>
     </div>
   </div>`;

@@ -3,6 +3,7 @@
 
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Tabs (underline) ------------------------------------------------------
 export interface TabItem {
@@ -69,7 +70,7 @@ export interface Crumb {
 }
 export function breadcrumb(items: Crumb[]): TemplateResult {
   const last = items.length - 1;
-  return html`<nav class="dx-crumbs" aria-label="Breadcrumb"><ol>${items.map(
+  return html`<nav class="dx-crumbs" aria-label=${() => uiLabel("breadcrumbLabel")}><ol>${items.map(
     (c, i) =>
       html`<li>${
         i === last || !c.onClick
@@ -96,6 +97,8 @@ export interface NavPanelOptions {
   active: Maybe<string>;
   onSelect?: (id: string) => void;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A grouped navigation panel with icons + labels + optional badges. Reusable on
@@ -114,7 +117,7 @@ export function navPanel(o: NavPanelOptions): TemplateResult {
     </button>`;
   const group = (g: PanelGroup): TemplateResult =>
     html`<div class="dx-pnav-group">${g.label ? html`<div class="dx-pnav-grouplabel">${g.label}</div>` : ""}${g.items.map(item)}</div>`;
-  return html`<nav class="dx-pnav" aria-label=${o.ariaLabel ?? "Navigation"}>${() => read(o.groups).map(group)}</nav>`;
+  return html`<nav class="dx-pnav" aria-label=${() => o.ariaLabel ?? uiLabel("navigationLabel", undefined, o.labels)}>${() => read(o.groups).map(group)}</nav>`;
 }
 
 // --- Avatar ----------------------------------------------------------------

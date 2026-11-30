@@ -10,6 +10,7 @@
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, sizeClass, type Maybe, type Size } from "./base.ts";
 import { icon } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 export interface PaginationOptions {
   /** Current page, 0-based. */
@@ -36,6 +37,8 @@ export interface PaginationOptions {
   size?: Size;
   /** Accessible name for the nav (default "Pagination"). */
   ariaLabel?: string;
+  /** Override this pager's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** One rendered slot: a 1-based page number or an ellipsis marker. */
@@ -81,6 +84,8 @@ function windowOf(count: number, page: number, siblingCount: number, boundaryCou
  *  prev/next, numbered buttons with ellipsis gaps, and `aria-current="page"` on
  *  the active one, inside `nav[aria-label="Pagination"]`. */
 export function pagination(o: PaginationOptions): TemplateResult {
+  const t = (key: Parameters<typeof uiLabel>[0], params?: Parameters<typeof uiLabel>[1]): string =>
+    uiLabel(key, params, o.labels);
   const siblingCount = Math.max(0, o.siblingCount ?? 1);
   const boundaryCount = (o.showEdges ?? true) ? 1 : 0;
 
@@ -109,8 +114,8 @@ export function pagination(o: PaginationOptions): TemplateResult {
     if (total <= 0 || size <= 0) return "";
     const start = current() * size + 1;
     const end = Math.min(total, (current() + 1) * size);
-    // en-dash between the bounds.
-    return `${start}–${end} of ${total}`;
+    // en-dash between the bounds (the default label carries it).
+    return t("paginationRange", { from: start, to: end, total });
   };
 
   const sizes = o.pageSizes ?? [];
@@ -120,13 +125,13 @@ export function pagination(o: PaginationOptions): TemplateResult {
       ? html`<button
           class=${() => cx("dx-pg-btn", "dx-pg-page", it - 1 === current() && "is-current")}
           type="button"
-          aria-label=${`Page ${it}`}
+          aria-label=${() => t("paginationPage", { page: it })}
           aria-current=${() => (it - 1 === current() ? "page" : false)}
           @click=${() => go(it - 1)}
         >${it}</button>`
       : html`<span class="dx-pg-gap" aria-hidden="true">…</span>`;
 
-  return html`<nav class=${cx("dx-pg", sizeClass(o.size))} aria-label=${o.ariaLabel ?? "Pagination"}>
+  return html`<nav class=${cx("dx-pg", sizeClass(o.size))} aria-label=${() => o.ariaLabel ?? t("paginationLabel")}>
     ${() =>
       o.labelRange && rangeLabel()
         ? html`<span class="dx-pg-range" aria-live="polite">${rangeLabel()}</span>`
@@ -135,7 +140,7 @@ export function pagination(o: PaginationOptions): TemplateResult {
       <button
         class="dx-pg-btn dx-pg-nav dx-pg-prev"
         type="button"
-        aria-label="Previous page"
+        aria-label=${() => t("prevPage")}
         ?disabled=${() => current() <= 0}
         @click=${() => go(current() - 1)}
       >${icon("chevron-right")}</button>
@@ -147,17 +152,17 @@ export function pagination(o: PaginationOptions): TemplateResult {
       <button
         class="dx-pg-btn dx-pg-nav dx-pg-next"
         type="button"
-        aria-label="Next page"
+        aria-label=${() => t("nextPage")}
         ?disabled=${() => current() >= pageCount() - 1}
         @click=${() => go(current() + 1)}
       >${icon("chevron-right")}</button>
     </div>
     ${sizes.length > 0
       ? html`<label class="dx-pg-size">
-          <span class="dx-pg-size-label">Rows</span>
+          <span class="dx-pg-size-label">${() => t("paginationRows")}</span>
           <select
             class="dx-pg-select"
-            aria-label="Rows per page"
+            aria-label=${() => t("paginationRowsPerPage")}
             @change=${(e: Event) => o.onPageSize?.(Number((e.target as HTMLSelectElement).value))}
           >${list(
             () => sizes,

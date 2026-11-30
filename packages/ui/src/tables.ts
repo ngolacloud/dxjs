@@ -8,8 +8,9 @@ import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, type Maybe } from "./base.ts";
 import { checkbox } from "./controls.ts";
 import { exportTable, type ExportColumn, type ExportFormat } from "./export.ts";
+import { uiLabel, type UiLabelKey, type UiLabelOverrides } from "./labels.ts";
 
-const FORMAT_LABELS: Record<ExportFormat, string> = { csv: "CSV", xls: "Excel (.xls)", xlsx: "Excel (.xlsx)" };
+const FORMAT_LABELS: Record<ExportFormat, UiLabelKey> = { csv: "exportCsv", xls: "exportXls", xlsx: "exportXlsx" };
 
 export interface ExportMenuOptions<T> {
   /** The rows to export (an accessor so it reflects the live/filtered view). */
@@ -19,6 +20,8 @@ export interface ExportMenuOptions<T> {
   /** Which formats to offer (default all three). */
   formats?: ExportFormat[];
   label?: string;
+  /** Override this menu's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A dropdown button that exports the current rows to CSV / XLS / XLSX. */
@@ -38,10 +41,10 @@ export function exportMenu<T>(o: ExportMenuOptions<T>): TemplateResult {
     }}
   >
     <button class="dx-btn dx-export-btn" type="button" aria-haspopup="menu" aria-expanded=${() => (open() ? "true" : "false")} @click=${() => open.set(!open())}>
-      <span class="dx-export-ico" aria-hidden="true">⤓</span>${o.label ?? "Export"}<span class="dx-s2-caret" aria-hidden="true">▾</span>
+      <span class="dx-export-ico" aria-hidden="true">⤓</span>${() => o.label ?? uiLabel("exportLabel", undefined, o.labels)}<span class="dx-s2-caret" aria-hidden="true">▾</span>
     </button>
     <div class="dx-export-menu" role="menu" ?hidden=${() => !open()}>${formats.map(
-      (f) => html`<button class="dx-export-item" role="menuitem" type="button" @click=${() => run(f)}>${FORMAT_LABELS[f]}</button>`,
+      (f) => html`<button class="dx-export-item" role="menuitem" type="button" @click=${() => run(f)}>${() => uiLabel(FORMAT_LABELS[f], undefined, o.labels)}</button>`,
     )}</div>
   </div>`;
 }
@@ -80,6 +83,8 @@ export interface TableListOptions<T> {
   striped?: boolean;
   /** Keep the header visible while the body scrolls inside `.dx-tbl-wrap`. */
   stickyHeader?: boolean;
+  /** Override this list's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 const listCell = <T>(col: ListColumn<T>, row: T): string | number =>
@@ -218,11 +223,11 @@ export function tableList<T>(o: TableListOptions<T>): TemplateResult {
           ${o.title ? html`<h2 class="dx-card-title">${o.title}</h2>` : ""}
           <div class="dx-spacer"></div>
           ${o.toolbar ?? ""}
-          ${exp ? exportMenu<T>({ rows: () => sorted(), columns: exportCols, filename: exp.filename, formats: exp.formats }) : ""}
+          ${exp ? exportMenu<T>({ rows: () => sorted(), columns: exportCols, filename: exp.filename, formats: exp.formats, labels: o.labels }) : ""}
         </div>`
       : ""}
     <div class="dx-tbl-wrap">
-      <table class=${cx("dx-tbl", o.density === "compact" && "is-compact", o.striped && "is-striped", o.stickyHeader && "is-sticky")} aria-label=${o.title ?? "Data"}>
+      <table class=${cx("dx-tbl", o.density === "compact" && "is-compact", o.striped && "is-striped", o.stickyHeader && "is-sticky")} aria-label=${() => o.title ?? uiLabel("tableListLabel", undefined, o.labels)}>
         <thead><tr>${o.selectable
           ? html`<th class="dx-tbl-sel">${checkbox({ checked: () => allChecked(), onChange: (on) => toggleAll(on) })}</th>`
           : ""}${list(o.columns, (c) => c.key, header)}</tr></thead>

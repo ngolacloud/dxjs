@@ -7,6 +7,7 @@
 import { signal, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, sizeClass, type Maybe, type Size } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Searchable / multi select (select2-style) -----------------------------
 export interface Select2Option {
@@ -23,6 +24,8 @@ export interface Select2Options {
   searchPlaceholder?: string;
   size?: Size;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A combobox with type-to-filter and single or multi selection. */
@@ -54,10 +57,10 @@ export function searchableSelect(o: Select2Options): TemplateResult {
 
   const faceText = (): TemplateResult | string => {
     const sel = selected();
-    if (sel.length === 0) return html`<span class="dx-s2-ph">${o.placeholder ?? "Select…"}</span>`;
+    if (sel.length === 0) return html`<span class="dx-s2-ph">${() => o.placeholder ?? uiLabel("selectPlaceholder", undefined, o.labels)}</span>`;
     if (o.multiple)
       return html`<span class="dx-s2-chips">${sel.map(
-        (v) => html`<span class="dx-s2-chip">${labelFor(v)}<button class="dx-s2-chipx" aria-label=${`Remove ${labelFor(v)}`} @click=${(e: MouseEvent) => {
+        (v) => html`<span class="dx-s2-chip">${labelFor(v)}<button class="dx-s2-chipx" aria-label=${() => uiLabel("remove", { name: labelFor(v) }, o.labels)} @click=${(e: MouseEvent) => {
           e.stopPropagation();
           pick(v);
         }}>×</button></span>`,
@@ -85,8 +88,8 @@ export function searchableSelect(o: Select2Options): TemplateResult {
       <input
         class="dx-s2-search"
         type="search"
-        placeholder=${o.searchPlaceholder ?? "Filter…"}
-        aria-label="Filter options"
+        placeholder=${() => o.searchPlaceholder ?? uiLabel("selectFilterPlaceholder", undefined, o.labels)}
+        aria-label=${() => uiLabel("selectFilterLabel", undefined, o.labels)}
         .value=${() => query()}
         @input=${(e: Event) => query.set((e.target as HTMLInputElement).value)}
       />
@@ -102,7 +105,7 @@ export function searchableSelect(o: Select2Options): TemplateResult {
             @click=${() => pick(opt.value)}
           ><span class="dx-s2-check" aria-hidden="true">✓</span>${opt.label}</button>`,
       )}</div>
-      ${() => (filtered().length === 0 ? html`<div class="dx-s2-empty">No matches</div>` : "")}
+      ${() => (filtered().length === 0 ? html`<div class="dx-s2-empty">${() => uiLabel("selectNoMatches", undefined, o.labels)}</div>` : "")}
     </div>
   </div>`;
 }
@@ -120,6 +123,8 @@ export interface DatePickerOptions {
   monthNames?: string[];
   weekdayNames?: string[];
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -180,7 +185,8 @@ export function datePicker(o: DatePickerOptions): TemplateResult {
   const isToday = (d: number): boolean =>
     now.getFullYear() === viewY() && now.getMonth() === viewM() && now.getDate() === d;
 
-  const faceLabel = (): string => read(o.value ?? "") || (o.placeholder ?? "Pick a date");
+  const faceLabel = (): string =>
+    read(o.value ?? "") || (o.placeholder ?? uiLabel("datePlaceholder", undefined, o.labels));
 
   return html`<div
     class=${cx("dx-dp", sizeClass(o.size))}
@@ -200,9 +206,9 @@ export function datePicker(o: DatePickerOptions): TemplateResult {
     ><span class="dx-dp-ico" aria-hidden="true">📅</span>${() => faceLabel()}</button>
     <div class="dx-dp-pop" role="dialog" ?hidden=${() => !open()}>
       <div class="dx-dp-head">
-        <button class="dx-btn is-icon" type="button" aria-label="Previous month" @click=${() => move(-1)}>‹</button>
+        <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("prevMonth", undefined, o.labels)} @click=${() => move(-1)}>‹</button>
         <span class="dx-dp-title">${() => `${months[viewM()]} ${viewY()}`}</span>
-        <button class="dx-btn is-icon" type="button" aria-label="Next month" @click=${() => move(1)}>›</button>
+        <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("nextMonth", undefined, o.labels)} @click=${() => move(1)}>›</button>
       </div>
       <div class="dx-dp-grid dx-dp-dow">${weekdays.map((w) => html`<span class="dx-dp-wd">${w}</span>`)}</div>
       <div class="dx-dp-grid">${() =>
@@ -236,6 +242,8 @@ export interface DateRangePickerOptions {
   weekdayNames?: string[];
   placeholder?: string;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A calendar range picker: click a start day, then an end day. Clicking again
@@ -303,7 +311,7 @@ export function dateRangePicker(o: DateRangePickerOptions): TemplateResult {
   const faceLabel = (): string => {
     const s = startOf();
     const e = endOf();
-    if (!s) return o.placeholder ?? "Pick a range";
+    if (!s) return o.placeholder ?? uiLabel("rangePlaceholder", undefined, o.labels);
     return e ? `${s} → ${e}` : `${s} → …`;
   };
 
@@ -325,9 +333,9 @@ export function dateRangePicker(o: DateRangePickerOptions): TemplateResult {
     ><span class="dx-dr-ico" aria-hidden="true">📅</span>${() => faceLabel()}</button>
     <div class="dx-dr-pop" role="dialog" ?hidden=${() => !open()}>
       <div class="dx-dr-head">
-        <button class="dx-btn is-icon" type="button" aria-label="Previous month" @click=${() => move(-1)}>‹</button>
+        <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("prevMonth", undefined, o.labels)} @click=${() => move(-1)}>‹</button>
         <span class="dx-dr-title">${() => `${months[viewM()]} ${viewY()}`}</span>
-        <button class="dx-btn is-icon" type="button" aria-label="Next month" @click=${() => move(1)}>›</button>
+        <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("nextMonth", undefined, o.labels)} @click=${() => move(1)}>›</button>
       </div>
       <div class="dx-dp-grid dx-dp-dow">${weekdays.map((w) => html`<span class="dx-dp-wd">${w}</span>`)}</div>
       <div class="dx-dp-grid">${() =>
@@ -355,6 +363,8 @@ export interface TimerOptions {
   onComplete?: () => void;
   /** Show start/pause/reset controls. Default true. */
   controls?: boolean;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A countdown or stopwatch with mm:ss display. Interval is torn down on cleanup
@@ -405,9 +415,9 @@ export function timer(o: TimerOptions = {}): TemplateResult {
     ${o.controls === false
       ? ""
       : html`<div class="dx-timer-ctl">
-          <button class="dx-btn is-icon" type="button" aria-label="Start" @click=${start}>▶</button>
-          <button class="dx-btn is-icon" type="button" aria-label="Pause" @click=${stop}>⏸</button>
-          <button class="dx-btn is-icon" type="button" aria-label="Reset" @click=${reset}>↺</button>
+          <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("timerStart", undefined, o.labels)} @click=${start}>▶</button>
+          <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("timerPause", undefined, o.labels)} @click=${stop}>⏸</button>
+          <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("timerReset", undefined, o.labels)} @click=${reset}>↺</button>
         </div>`}
   </div>`;
 }

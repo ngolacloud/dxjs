@@ -6,6 +6,7 @@
 import { signal, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Toaster ---------------------------------------------------------------
 export interface Toast {
@@ -35,7 +36,7 @@ export interface Toaster {
  *  Each toast auto-dismisses after `duration` ms; the timer is cleared when it
  *  fires and on manual dismiss. If `host()` is rendered inside a reactive owner,
  *  teardown also runs `clear()`; a top-level singleton can call `clear()` itself. */
-export function createToaster(): Toaster {
+export function createToaster(opts: { labels?: UiLabelOverrides } = {}): Toaster {
   const items = signal<Toast[]>([]);
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -74,7 +75,7 @@ export function createToaster(): Toaster {
         <div class="dx-toast-msg">${t.message}</div>
       </div>
       ${t.dismissible !== false
-        ? html`<button class="dx-toast-x" type="button" aria-label="Dismiss" @click=${() => dismiss(t.id!)}>×</button>`
+        ? html`<button class="dx-toast-x" type="button" aria-label=${() => uiLabel("dismiss", undefined, opts.labels)} @click=${() => dismiss(t.id!)}>×</button>`
         : ""}
     </div>`;
 
@@ -83,7 +84,7 @@ export function createToaster(): Toaster {
     return html`<div
       class=${cx("dx-toaster", `is-${o.placement ?? "top"}`, `is-${o.align ?? "end"}`)}
       role="region"
-      aria-label="Notifications"
+      aria-label=${() => uiLabel("notificationsLabel", undefined, opts.labels)}
       aria-live="polite"
     >${list(() => items(), (t) => t.id!, toastView)}</div>`;
   };
@@ -102,6 +103,8 @@ export interface DrawerOptions {
   footer?: Maybe<TemplateResult>;
   /** Panel size tier (default "md"). */
   size?: "sm" | "md" | "lg";
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A slide-in panel over a backdrop. Hidden when `open` is false; Esc and a
@@ -125,7 +128,7 @@ export function drawer(o: DrawerOptions): TemplateResult {
       aria-labelledby=${titleId || false}
     >
       ${o.title
-        ? html`<header class="dx-drawer-head"><h2 class="dx-drawer-title" id=${titleId}>${o.title}</h2><button class="dx-drawer-x" type="button" aria-label="Close" @click=${() => o.onClose?.()}>×</button></header>`
+        ? html`<header class="dx-drawer-head"><h2 class="dx-drawer-title" id=${titleId}>${o.title}</h2><button class="dx-drawer-x" type="button" aria-label=${() => uiLabel("close", undefined, o.labels)} @click=${() => o.onClose?.()}>×</button></header>`
         : ""}
       <div class="dx-drawer-body">${() => read(o.body)}</div>
       ${o.footer ? html`<footer class="dx-drawer-foot">${() => read(o.footer!)}</footer>` : ""}

@@ -8,6 +8,7 @@ import { signal } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, sizeClass, type Maybe, type Size, type Tone } from "./base.ts";
 import { holidaysFor, type Holiday, type HolidayProvider } from "./holidays.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 export interface CalendarEvent {
   /** ISO date YYYY-MM-DD. */
@@ -29,6 +30,8 @@ export interface CalendarOptions {
   /** 0=Sunday (default), 1=Monday. */
   weekStart?: 0 | 1;
   size?: Size;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
@@ -131,9 +134,9 @@ export function calendar(o: CalendarOptions): TemplateResult {
 
   return html`<div class=${cx("dx-cal", sizeClass(o.size))}>
     <div class="dx-cal-head">
-      <button class="dx-btn is-icon" type="button" aria-label="Previous month" @click=${() => move(-1)}>‹</button>
+      <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("prevMonth", undefined, o.labels)} @click=${() => move(-1)}>‹</button>
       <span class="dx-cal-title">${() => titleFmt.format(new Date(Date.UTC(viewY(), viewM(), 1)))}</span>
-      <button class="dx-btn is-icon" type="button" aria-label="Next month" @click=${() => move(1)}>›</button>
+      <button class="dx-btn is-icon" type="button" aria-label=${() => uiLabel("nextMonth", undefined, o.labels)} @click=${() => move(1)}>›</button>
     </div>
     <div class="dx-cal-grid dx-cal-dow">${weekdays.map((w) => html`<span class="dx-cal-wd">${w}</span>`)}</div>
     <div class="dx-cal-grid">${list(() => cells(), (d, i) => (d === null ? `e${i}` : isoOf(viewY(), viewM(), d)), dayCell)}</div>
