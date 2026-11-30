@@ -51,6 +51,18 @@ all `@dxjs/*` packages share one version line.
 
 - **@dxjs/ui ships a README.** The package listed one in `files` but never had one.
 
+### Fixed
+
+- **@dxjs/ui `calendar`** — the month header came out `"Novembro De 2026"` in
+  Portuguese. `Intl` gives `"novembro de 2026"`, and `.dx-cal-title` carried
+  `text-transform: capitalize`, which raises **every** word — so the preposition
+  `de` was capitalised too. English hid it (`"November 2026"` has no
+  preposition); Portuguese, French and Spanish did not. The three `capitalize`
+  rules in `ui.css` (`.dx-cal-title`, `.dx-cal-wd`, `.dx-tp-pri`) become
+  `::first-letter { text-transform: uppercase }`, which is sentence case: only
+  the first letter of the whole string. Those spans are flex/grid items, so they
+  are blockified and `::first-letter` applies. CSS only — no bundle change.
+
 ### Docs
 
 - The `@dxjs/ui` page gains a **Translating the kit** section with a live language

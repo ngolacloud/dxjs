@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { body, fire } from "../../dom/test/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -81,4 +82,50 @@ test("calendar next-month navigation updates the title", () => {
   assert.ok(/January 2026/i.test(title()!), `got ${title()}`);
   fire(host.querySelector('[aria-label="Next month"]')!, "click");
   assert.ok(/February 2026/i.test(title()!), `got ${title()}`);
+});
+
+// --- sentence case, not title case ----------------------------------------
+// Intl gives the month header in the locale's own casing: "novembro de 2026" in
+// pt, "novembre 2026" in fr, "November 2026" in en. `text-transform: capitalize`
+// capitalises EVERY word, so pt came out "Novembro De 2026" — the preposition
+// "de" wrongly capitalised. The component must not case the string itself, and
+// the stylesheet must raise only its FIRST letter.
+test("calendar: the month header keeps Intl's own casing — the kit never title-cases it", () => {
+  for (const [locale, expected] of [
+    ["pt-AO", "novembro de 2026"],
+    ["pt-PT", "novembro de 2026"],
+    ["fr-FR", "novembre 2026"],
+    ["es-ES", "noviembre de 2026"],
+    ["en-GB", "November 2026"],
+  ] as const) {
+    const host = body();
+    render(calendar({ locale, value: "2026-11-15" }), host);
+    const title = host.querySelector(".dx-cal-title")!.textContent!.trim();
+    // Exactly what Intl produced — no per-word capitalisation in JS.
+    assert.equal(
+      title,
+      new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+        new Date(Date.UTC(2026, 10, 1)),
+      ),
+    );
+    assert.equal(title, expected, `${locale} month header`);
+  }
+});
+
+test("ui.css: no rule title-cases locale text with `text-transform: capitalize`", () => {
+  const css = readFileSync(new URL("../ui.css", import.meta.url), "utf8");
+  // Strip comments so the rule explained in the stylesheet does not trip this.
+  const offenders = css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line, i) => [i + 1, line] as const)
+    .filter(([, line]) => /text-transform:\s*capitalize/.test(line));
+  assert.deepEqual(
+    offenders.map(([n, l]) => `ui.css:${n} ${l.trim()}`),
+    [],
+    "capitalize raises EVERY word (pt `de`, fr `de`, nl `van`) — use ::first-letter",
+  );
+  // And the replacement is in place where the locale text lives.
+  assert.match(css, /\.dx-cal-title::first-letter\s*\{[^}]*text-transform:\s*uppercase/);
+  assert.match(css, /\.dx-cal-wd::first-letter\s*\{[^}]*text-transform:\s*uppercase/);
 });
