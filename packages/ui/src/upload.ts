@@ -8,18 +8,20 @@ import { signal } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, cx, type Maybe } from "./base.ts";
 import { icon } from "./icons.ts";
+import type { UiLabelKey } from "./labels.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 /** Human-readable byte size (1024-based): 980 → "980 B", 1536 → "1.5 KB". */
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const units = ["KB", "MB", "GB", "TB"];
+  if (n < 1024) return `${n} ${uiLabel("byteB")}`;
+  const units: UiLabelKey[] = ["byteKB", "byteMB", "byteGB", "byteTB"];
   let v = n / 1024;
   let i = 0;
   while (v >= 1024 && i < units.length - 1) {
     v /= 1024;
     i++;
   }
-  return `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ${units[i]}`;
+  return `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ${uiLabel(units[i]!)}`;
 }
 
 export type UploadStatus = "pending" | "uploading" | "done" | "error";
@@ -48,6 +50,8 @@ export interface UploadOptions {
   /** Helper line under the prompt. */
   hint?: string;
   disabled?: boolean;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A file upload dropzone + list. Drop files or click to pick; each file shows
@@ -87,7 +91,7 @@ export function fileUpload(o: UploadOptions): TemplateResult {
       </div>
       <span class="dx-up-status" aria-hidden="true">${statusIcon(it)}</span>
       ${o.onRemove
-        ? html`<button class="dx-up-x" type="button" aria-label=${`Remove ${it.name}`} @click=${() => o.onRemove!(it.id)}>${icon("x", { size: 15 })}</button>`
+        ? html`<button class="dx-up-x" type="button" aria-label=${() => uiLabel("remove", { name: it.name }, o.labels)} @click=${() => o.onRemove!(it.id)}>${icon("x", { size: 15 })}</button>`
         : ""}
     </li>`;
   };
@@ -108,7 +112,7 @@ export function fileUpload(o: UploadOptions): TemplateResult {
       }}
     >
       <span class="dx-up-zone-ico" aria-hidden="true">${icon("upload", { size: 24 })}</span>
-      <span class="dx-up-prompt"><strong>Click to upload</strong> or drag and drop</span>
+      <span class="dx-up-prompt"><strong>${() => uiLabel("uploadAction", undefined, o.labels)}</strong> ${() => uiLabel("uploadHint", undefined, o.labels)}</span>
       ${o.hint ? html`<span class="dx-up-hint">${o.hint}</span>` : ""}
       <input
         class="dx-up-input"

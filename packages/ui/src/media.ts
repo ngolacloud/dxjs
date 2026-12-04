@@ -8,6 +8,7 @@
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { signal, onCleanup } from "@dxjs/core";
 import { read, cx, sizeClass, type Maybe, type Size } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Image -----------------------------------------------------------------
 export interface ImageOptions {
@@ -94,6 +95,8 @@ export interface CarouselOptions {
   showDots?: boolean;
   showArrows?: boolean;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A slide carousel. Only the active slide is shown (`?hidden`); prev/next and
@@ -126,7 +129,7 @@ export function carousel(o: CarouselOptions): TemplateResult {
     class="dx-carousel"
     role="region"
     aria-roledescription="carousel"
-    aria-label=${o.ariaLabel ?? "Carousel"}
+    aria-label=${() => o.ariaLabel ?? uiLabel("carouselLabel", undefined, o.labels)}
     tabindex="0"
     @keydown=${onKey}
     @pointerenter=${() => paused.set(true)}
@@ -145,8 +148,8 @@ export function carousel(o: CarouselOptions): TemplateResult {
     )}</div>
     ${o.showArrows === false
       ? ""
-      : html`<button class="dx-carousel-arrow is-prev" type="button" aria-label="Previous slide" @click=${prev}>‹</button>
-          <button class="dx-carousel-arrow is-next" type="button" aria-label="Next slide" @click=${next}>›</button>`}
+      : html`<button class="dx-carousel-arrow is-prev" type="button" aria-label=${() => uiLabel("slidePrev", undefined, o.labels)} @click=${prev}>‹</button>
+          <button class="dx-carousel-arrow is-next" type="button" aria-label=${() => uiLabel("slideNext", undefined, o.labels)} @click=${next}>›</button>`}
     ${o.showDots === false
       ? ""
       : html`<div class="dx-carousel-dots" role="tablist">${list(
@@ -157,7 +160,7 @@ export function carousel(o: CarouselOptions): TemplateResult {
               class=${() => cx("dx-carousel-dot", active() === i && "is-active")}
               type="button"
               role="tab"
-              aria-label=${`Slide ${i + 1}`}
+              aria-label=${() => uiLabel("slideN", { n: i + 1 }, o.labels)}
               aria-selected=${() => (active() === i ? "true" : "false")}
               @click=${() => go(i)}
             ></button>`,

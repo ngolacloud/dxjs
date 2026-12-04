@@ -12,6 +12,7 @@ import { signal, effect, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { icon, type IconName } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Swipe actions ---------------------------------------------------------
 export interface SwipeAction {
@@ -107,6 +108,8 @@ export interface PullToRefreshOptions {
   refreshing?: Maybe<boolean>;
   label?: string;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** Distance past which a downward pull commits a refresh (px). */
@@ -169,10 +172,10 @@ export function pullToRefresh(o: PullToRefreshOptions): TemplateResult {
       <button
         class="dx-ptr-btn"
         type="button"
-        aria-label=${o.label ?? "Refresh"}
+        aria-label=${() => o.label ?? uiLabel("refresh", undefined, o.labels)}
         ?disabled=${() => isBusy()}
         @click=${() => void trigger()}
-      ><span class="dx-ptr-spin" aria-hidden="true">${icon("refresh")}</span><span class="dx-ptr-label">${() => (isBusy() ? "Refreshing…" : (o.label ?? "Pull to refresh"))}</span></button>
+      ><span class="dx-ptr-spin" aria-hidden="true">${icon("refresh")}</span><span class="dx-ptr-label">${() => (isBusy() ? uiLabel("refreshing", undefined, o.labels) : (o.label ?? uiLabel("pullToRefresh", undefined, o.labels)))}</span></button>
     </div>
     <div
       class="dx-ptr-content"

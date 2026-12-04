@@ -6,6 +6,7 @@
 import { html, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { button } from "./controls.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Alert -----------------------------------------------------------------
 export interface AlertOptions {
@@ -16,6 +17,8 @@ export interface AlertOptions {
   onDismiss?: () => void;
   /** Leading icon/glyph. */
   icon?: TemplateResult | string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A banner for inline status/explanation. tone → colour. */
@@ -26,7 +29,7 @@ export function alert(o: AlertOptions): TemplateResult {
       ${o.title ? html`<div class="dx-alert-title">${o.title}</div>` : ""}
       ${o.body ? html`<div class="dx-alert-text">${() => read(o.body!)}</div>` : ""}
     </div>
-    ${o.onDismiss ? html`<button class="dx-alert-x" aria-label="Dismiss" @click=${() => o.onDismiss!()}>×</button>` : ""}
+    ${o.onDismiss ? html`<button class="dx-alert-x" aria-label=${() => uiLabel("dismiss", undefined, o.labels)} @click=${() => o.onDismiss!()}>×</button>` : ""}
   </div>`;
 }
 
@@ -41,6 +44,8 @@ export interface ModalOptions {
   /** Max width in px (default 480). */
   width?: number;
   size?: "sm" | "md" | "lg";
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A centred modal over a backdrop. Hidden when `open` is false; Esc + backdrop
@@ -59,7 +64,7 @@ export function modal(o: ModalOptions): TemplateResult {
     @keydown=${onKey}
   >
     <div class="dx-modal" role="dialog" aria-modal="true" aria-labelledby=${titleId || false}>
-      ${o.title ? html`<div class="dx-modal-head"><h2 class="dx-modal-title" id=${titleId}>${o.title}</h2><button class="dx-modal-x" aria-label="Close" @click=${() => o.onClose?.()}>×</button></div>` : ""}
+      ${o.title ? html`<div class="dx-modal-head"><h2 class="dx-modal-title" id=${titleId}>${o.title}</h2><button class="dx-modal-x" aria-label=${() => uiLabel("close", undefined, o.labels)} @click=${() => o.onClose?.()}>×</button></div>` : ""}
       <div class="dx-modal-body">${() => read(o.body)}</div>
       ${o.footer ? html`<div class="dx-modal-foot">${() => read(o.footer!)}</div>` : ""}
     </div>
@@ -103,8 +108,8 @@ export function skeleton(o: SkeletonOptions = {}): TemplateResult {
 }
 
 // --- Spinner ---------------------------------------------------------------
-export function spinner(label = "Loading"): TemplateResult {
-  return html`<span class="dx-spinner" role="status" aria-label=${label}></span>`;
+export function spinner(label?: string): TemplateResult {
+  return html`<span class="dx-spinner" role="status" aria-label=${() => label ?? uiLabel("loading")}></span>`;
 }
 
 // --- Progress (determinate) ------------------------------------------------

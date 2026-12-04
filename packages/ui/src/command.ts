@@ -9,6 +9,7 @@ import { signal } from "@dxjs/core";
 import { html, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe } from "./base.ts";
 import { icon, type IconName } from "./icons.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 /** One runnable command in the palette. */
 export interface CommandItem {
@@ -42,6 +43,8 @@ export interface CommandPaletteOptions {
   placeholder?: string;
   /** Shown when the query matches nothing (default "No results found."). */
   emptyText?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A ⌘K command menu. Render it once (hidden until `open` is true); drive `open`
@@ -137,7 +140,7 @@ export function commandPalette(o: CommandPaletteOptions): TemplateResult {
   const results = (): TemplateResult | TemplateResult[] => {
     const groups = filteredGroups();
     if (groups.length === 0) {
-      return html`<div class="dx-cmd-empty">${o.emptyText ?? "No results found."}</div>`;
+      return html`<div class="dx-cmd-empty">${o.emptyText ?? uiLabel("commandEmpty", undefined, o.labels)}</div>`;
     }
     // Assign each group its starting offset in the flat list.
     let offset = 0;
@@ -154,7 +157,7 @@ export function commandPalette(o: CommandPaletteOptions): TemplateResult {
     @keydown=${onKey}
   >
     <div class="dx-cmd-backdrop" @click=${() => close()}></div>
-    <div class="dx-cmd" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="dx-cmd" role="dialog" aria-modal="true" aria-label=${() => uiLabel("commandPaletteLabel", undefined, o.labels)}>
       <div class="dx-cmd-search">
         ${icon("search", { class: "dx-cmd-search-ico", size: 18 })}
         <input
@@ -165,8 +168,8 @@ export function commandPalette(o: CommandPaletteOptions): TemplateResult {
           aria-controls=${listId}
           aria-autocomplete="list"
           aria-activedescendant=${() => activeId() || false}
-          placeholder=${o.placeholder ?? "Type a command or search…"}
-          aria-label=${o.placeholder ?? "Type a command or search"}
+          placeholder=${() => o.placeholder ?? uiLabel("commandPlaceholder", undefined, o.labels)}
+          aria-label=${() => o.placeholder ?? uiLabel("commandInputLabel", undefined, o.labels)}
           .value=${() => query()}
           @input=${(e: Event) => {
             query.set((e.target as HTMLInputElement).value);
@@ -174,7 +177,7 @@ export function commandPalette(o: CommandPaletteOptions): TemplateResult {
           }}
         />
       </div>
-      <div class="dx-cmd-list" id=${listId} role="listbox" aria-label="Commands">${results}</div>
+      <div class="dx-cmd-list" id=${listId} role="listbox" aria-label=${() => uiLabel("commandListLabel", undefined, o.labels)}>${results}</div>
     </div>
   </div>`;
 }

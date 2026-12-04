@@ -3,7 +3,7 @@
 import { signal, computed, effect, createContext, provide, inject, onError } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { component, onMount, type Component } from "@dxjs/component";
-import { statGrid, dataTable, pill, virtualList } from "@dxjs/ui";
+import { statGrid, dataTable, pill, virtualList, button, setUiLabels, type UiLabels } from "@dxjs/ui";
 import { chart } from "@dxjs/charts";
 import { createQueryClient, query } from "@dxjs/query";
 import { createForm } from "@dxjs/forms";
@@ -323,9 +323,125 @@ const uiGroups = (): Array<[string, ComponentDoc[]]> => {
 // phone so they dock to the card instead.
 const UI_FRAMED = new Set(["c-tabbar", "c-fab", "c-bottomsheet", "c-actionsheet"]);
 
+// --- the kit's own strings, live --------------------------------------------
+// A language switcher for @dxjs/ui's chrome (the i18n section of UiPage below).
+// One `setUiLabels` call retranslates the table in place — nothing is remounted.
+const UI_ROWS = [
+  { id: "1", company: "Acme", mrr: 490 },
+  { id: "2", company: "Globex", mrr: 120 },
+  { id: "3", company: "Initech", mrr: 980 },
+  { id: "4", company: "Umbrella", mrr: 310 },
+  { id: "5", company: "Soylent", mrr: 240 },
+];
+type UiRow = (typeof UI_ROWS)[number];
+
+const UI_LANGS: Array<[string, Partial<UiLabels> | null]> = [
+  ["English", null],
+  [
+    "Portugues",
+    {
+      searchPlaceholder: "Procurar\u2026",
+      tableSearchLabelOf: "Procurar em {title}",
+      tableEmpty: "Nenhum registo corresponde ao filtro.",
+      tableRange: "A mostrar {from} \u2013 {to} de {total}",
+      tablePrev: "\u2039 Anterior",
+      tableNext: "Seguinte \u203a",
+      tablePageOf: "P\u00e1gina {page} / {count}",
+      prevPage: "P\u00e1gina anterior",
+      nextPage: "P\u00e1gina seguinte",
+      exportLabel: "Exportar",
+    },
+  ],
+  [
+    "Francais",
+    {
+      searchPlaceholder: "Rechercher\u2026",
+      tableSearchLabelOf: "Rechercher dans {title}",
+      tableEmpty: "Aucun enregistrement ne correspond au filtre.",
+      tableRange: "Affichage de {from} \u00e0 {to} sur {total}",
+      tablePrev: "\u2039 Pr\u00e9c\u00e9dent",
+      tableNext: "Suivant \u203a",
+      tablePageOf: "Page {page} / {count}",
+      prevPage: "Page pr\u00e9c\u00e9dente",
+      nextPage: "Page suivante",
+      exportLabel: "Exporter",
+    },
+  ],
+  [
+    "\u4e2d\u6587",
+    {
+      searchPlaceholder: "\u641c\u7d22\u2026",
+      tableSearchLabelOf: "\u5728 {title} \u4e2d\u641c\u7d22",
+      tableEmpty: "\u6ca1\u6709\u8bb0\u5f55\u7b26\u5408\u7b5b\u9009\u6761\u4ef6\u3002",
+      tableRange: "\u7b2c {from} \u2013 {to} \u6761\uff0c\u5171 {total} \u6761",
+      tablePrev: "\u2039 \u4e0a\u4e00\u9875",
+      tableNext: "\u4e0b\u4e00\u9875 \u203a",
+      tablePageOf: "\u7b2c {page} / {count} \u9875",
+      prevPage: "\u4e0a\u4e00\u9875",
+      nextPage: "\u4e0b\u4e00\u9875",
+      exportLabel: "\u5bfc\u51fa",
+    },
+  ],
+];
+
+const LabelsDemo = component(() => {
+  const lang = signal("English");
+  const pick = (name: string, dict: Partial<UiLabels> | null): void => {
+    lang.set(name);
+    // ONE call. No remount: every binding that read a label re-derives.
+    setUiLabels(dict);
+  };
+  return example({
+    title: "setUiLabels \u2014 one call, the whole kit",
+    filename: "labels.ts",
+    code: `import { setUiLabels, dataTable } from "@dxjs/ui";
+
+// Once, at start-up. Partial: the keys you leave out stay English.
+setUiLabels({
+  searchPlaceholder: "Procurar\u2026",
+  tableEmpty: "Nenhum registo corresponde ao filtro.",
+  tableRange: "A mostrar {from} \u2013 {to} de {total}",
+  tablePrev: "\u2039 Anterior",
+  tableNext: "Seguinte \u203a",
+  tablePageOf: "P\u00e1gina {page} / {count}",
+});
+
+// The old call is untouched \u2014 and now speaks Portuguese.
+dataTable({ columns, rows, rowKey: r => r.id });
+
+// Later, from a language picker: the text re-derives in place.
+onPick(dict => setUiLabels(dict));
+
+// For ONE table only, without touching the registry:
+dataTable({ columns, rows, rowKey, labels: { tableEmpty: "Sem registos." } });`,
+    view: html`<div>
+      <p>${UI_LANGS.map(([name, dict]) =>
+        button({ label: name, size: "sm", onClick: () => pick(name, dict) }),
+      )}</p>
+      ${dataTable<UiRow>({
+        title: "Companies",
+        columns: [
+          { key: "company", label: "Company", sortable: true },
+          { key: "mrr", label: "MRR", numeric: true, value: (r) => r.mrr, render: (r) => `$${r.mrr}` },
+        ],
+        rows: UI_ROWS,
+        rowKey: (r) => r.id,
+        pageSize: 3,
+        exportable: true,
+      })}
+      <p>${() => `setUiLabels(${lang() === "English" ? "null" : "DICTS." + lang()})`}</p>
+    </div>`,
+    note: "Only the kit's own chrome changes: the title and the column labels are your content, passed in the call. Type a letter in the search box and clear it to see the empty state translated too.",
+  });
+});
+
 const UiPage = component(() => html`
   ${head("@dxjs/ui", "A styled, CSP-safe component kit: ~80 components — controls, feedback, navigation, overlays, pickers, data, planning and touch surfaces. Classes only; the look lives in ui.css, so there is nothing inline to violate style-src.")}
   ${p("Every component below is rendered LIVE by real dxjs, under the same strict CSP as the rest of the site. Flip the Desktop/Mobile toggle on any result to watch the adaptive layer engage. For a full standalone page per component (with a props table) use the sidebar; this page is the one-screen reference.")}
+  ${h2("Translating the kit")}
+  ${p("Every string the kit renders \u2014 visible text, aria-label, title, placeholder \u2014 comes from one dictionary whose defaults are English, so a call written before this existed still compiles and still shows English. setUiLabels(dict) installs your language for the whole application in one call; a labels prop on a single call overrides it for that one component. The registry is a signal, so calling setUiLabels AFTER mount retranslates in place: press the buttons below and watch the same table change language without remounting.")}
+  ${LabelsDemo()}
+  ${callout("note", "No dependency on @dxjs/i18n", "The kit stays free of it \u2014 zero cost when you do not use it. To drive it from an i18n layer, hand setUiLabels a resolver instead of a dictionary: setUiLabels((key, params) => myI18n.lookup(\"ui.\" + key, params)). Return undefined for a key you have not translated and the English default applies. Because the kit reads labels inside binding thunks, switching the locale alone retranslates the UI.")}
   ${uiGroups().map(([group, docs]) => html`
     ${h2(UI_GROUP_LABEL[group] ?? group.replace(/^UI · /, ""))}
     ${docs.map((d) =>

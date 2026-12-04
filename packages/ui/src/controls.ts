@@ -9,6 +9,7 @@
 import { signal } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, sizeClass, type Maybe, type Size, type Tone } from "./base.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 // --- Button ----------------------------------------------------------------
 export type ButtonVariant = "primary" | "default" | "ghost" | "subtle" | "danger";
@@ -270,6 +271,8 @@ export interface TagsInputOptions {
   separators?: string[];
   disabled?: Maybe<boolean>;
   ariaLabel?: string;
+  /** Override this component's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A token/tag entry field. Type and press Enter (or comma) to add a tag;
@@ -310,7 +313,7 @@ export function tagsInput(o: TagsInputOptions): TemplateResult {
         html`<span class="dx-tag">${t}<button
           class="dx-tag-x"
           type="button"
-          aria-label=${`Remove ${t}`}
+          aria-label=${() => uiLabel("remove", { name: t }, o.labels)}
           ?disabled=${() => read(o.disabled ?? false)}
           @click=${() => removeAt(i)}
         >×</button></span>`,
@@ -319,7 +322,7 @@ export function tagsInput(o: TagsInputOptions): TemplateResult {
       class="dx-tags-input"
       type="text"
       placeholder=${o.placeholder ?? false}
-      aria-label=${o.ariaLabel ?? "Add a tag"}
+      aria-label=${() => o.ariaLabel ?? uiLabel("addTag", undefined, o.labels)}
       .value=${() => draft()}
       ?disabled=${() => read(o.disabled ?? false)}
       @input=${(e: Event) => draft.set((e.target as HTMLInputElement).value)}

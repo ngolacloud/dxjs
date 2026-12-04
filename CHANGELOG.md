@@ -4,6 +4,115 @@ All notable changes to dxjs are recorded here. The project follows
 [Semantic Versioning](https://semver.org) and the policy in [VERSIONING.md](./VERSIONING.md);
 all `@dxjs/*` packages share one version line.
 
+## Unreleased
+
+### Added
+
+- **@dxjs/ui is translatable.** Every user-facing string the kit renders — visible
+  text, `aria-label`, `title`, `placeholder` — now comes from one dictionary with
+  English defaults — **86 keys**, of which **85 strings across 23 components** had
+  no way to be replaced at all before: `dataTable`'s `"Search…"`, `"Showing 1 – 3 of 3"`, `"Prev"`/`"Next"`,
+  `"No records match your filter."`, `pagination`'s `"Rows"`/`"Rows per page"`,
+  the `exportMenu`, `fileUpload`'s dropzone and byte units, `searchFilter`'s
+  `"Filters"`/`"Group By"`, the pickers' `"Previous month"`/`"No matches"`, the
+  command palette, carousel, kanban, gantt, planner, task panel, time picker,
+  pull-to-refresh, action sheet, popconfirm, alert, modal, drawer, toaster,
+  breadcrumb and stepper. In a Portuguese console the table — the most used
+  component — came out half in English, with no fix short of poking the DOM
+  after mount.
+
+  Two levers, no DOM poking:
+
+  - `setUiLabels(dict)` — one call per application, at start-up. Partial: the keys
+    you leave out stay English. The registry is a `@dxjs/core` signal and
+    components read labels inside binding thunks, so calling it **after** mount
+    retranslates in place — a live language switcher needs no remount.
+  - `labels?: Partial<UiLabels>` on a component call — wins over the registry, for
+    the one table that needs different wording.
+
+  Resolution order is per-call `labels` → registry → English default.
+  `DEFAULT_UI_LABELS` is the frozen English fallback; `UiLabels` / `UiLabelKey`
+  type the keys. Interpolation is `{name}` by plain string replace — no `eval`,
+  no compiled templates, so it stays CSP-safe.
+
+  **No new dependency.** `@dxjs/ui` does **not** import `@dxjs/i18n` — zero cost
+  when you do not use it. Bridge the two in one line by passing `setUiLabels` a
+  resolver instead of a dictionary; return `undefined` for an untranslated key and
+  the English default applies.
+
+  **It is not a one-shot start-up call.** The components read the registry inside
+  their binding thunks, so a label is resolved again every time its text is
+  drawn, and a second `setUiLabels` retranslates what is already on screen in
+  place. An application with a language picker calls it from wherever it already
+  switches the locale; call it only at boot and a picker leaves every mounted
+  table and calendar in the old language until the page reloads.
+
+  **Backwards compatible.** `dataTable({ columns, rows, rowKey })` still compiles
+  and still shows English, and so does every other existing call. The `@dxjs/ui`
+  bundle grows 30834 → 32264 B gzip (+1.4 KB), inside the unchanged 34816 B budget.
+
+  Still per-call only, and deliberately so: `datePicker`'s `monthNames` /
+  `weekdayNames`, `planner`'s `dayLabels` and `gantt`'s month ruler are locale
+  **data**, not chrome — the right fix there is to derive them from `Intl` as
+  `calendar` already does, which is a behaviour change rather than a wording one.
+
+- **`setUiLabels({ weekdayNames })`** — the calendar header, application-wide.
+  Unlike a label it has no universal English default, so it lives in the same
+  dictionary under its own key and the kit uses it only when set; **Sunday
+  first**, whatever `weekStart` is, matching `datePicker`'s existing per-call
+  option. `calendar`, `datePicker` and `dateRangePicker` all read it, each still
+  takes its own `weekdayNames` per call (which wins), and both doors re-derive a
+  mounted header in place. `UiDictionary` is what `setUiLabels` now accepts:
+  `Partial<UiLabels> & UiLocaleNames`, plus an optional `resolve`.
+
+  A resolver answers a label key with one string, and these are seven, so no
+  resolver can carry them — and the two are not alternatives anyway: `resolve`
+  says *how to look a label up*, `weekdayNames` says *what the locale's names
+  are*. One object carries both, and `setUiLabels(fn)` is shorthand for
+  `{ resolve: fn }`:
+
+  ```ts
+  setUiLabels({
+    resolve: (key, params) => myI18n.lookup(`ui.${key}`, params),
+    weekdayNames: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+  });
+  ```
+
+  A key spelled out in the object wins over its own `resolve`; a per-call
+  `labels` still wins over both. Without this, an application in European
+  Portuguese — the locale that needs `weekdayNames` at all — had to choose
+  between driving the kit from its i18n layer and having a readable calendar.
+
+- **@dxjs/ui ships a README.** The package listed one in `files` but never had one.
+
+### Fixed
+
+- **@dxjs/ui `calendar`** — the month header came out `"Novembro De 2026"` in
+  Portuguese. `Intl` gives `"novembro de 2026"`, and `.dx-cal-title` carried
+  `text-transform: capitalize`, which raises **every** word — so the preposition
+  `de` was capitalised too. English hid it (`"November 2026"` has no
+  preposition); Portuguese, French and Spanish did not. The three `capitalize`
+  rules in `ui.css` (`.dx-cal-title`, `.dx-cal-wd`, `.dx-tp-pri`) become
+  `::first-letter { text-transform: uppercase }`, which is sentence case: only
+  the first letter of the whole string. Those spans are flex/grid items, so they
+  are blockified and `::first-letter` applies. CSS only — no bundle change.
+- **@dxjs/ui `calendar` / `datePicker`** — the weekday header no longer pushes
+  itself off its columns and out of the card in Portuguese. CLDR's *abbreviated*
+  weekday for EUROPEAN Portuguese (`pt-PT`, `pt-AO`) is the whole word —
+  `"domingo"`, `"segunda"` … — where `pt-BR` gives `"dom."`; `fr-FR` `"dim."`;
+  `zh-CN` `"周日"`. `calendar` asks `Intl` for `weekday: "short"` and the grid is
+  `repeat(7, 1fr)`, so seven whole words overflowed. `.dx-cal-wd` / `.dx-dp-wd`
+  now carry `min-width: 0` (without it a grid item refuses to shrink below its
+  content and the ellipsis never engages) and clip, with the full name on
+  `title`. The kit does not invent an abbreviation for a language it does not
+  know — pass `weekdayNames` for the convention you want.
+
+### Docs
+
+- The `@dxjs/ui` page gains a **Translating the kit** section with a live language
+  switcher (English · Português · Français · 中文) driving one `dataTable` through
+  `setUiLabels`, and `dataTable`'s props table documents `labels`.
+
 ## 1.5.0 — 2026-11-27
 
 Fixes and documentation on top of 1.4.0; every 1.4.0 program keeps compiling and

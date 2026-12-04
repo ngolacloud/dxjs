@@ -606,7 +606,7 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-dp-title { flex: 1; text-align: center; font-weight: 600; font-size: var(--dx-text-md); }
 .dx-dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dx-dp-dow { margin-bottom: 4px; }
-.dx-dp-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; }
+.dx-dp-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dx-dp-cell { aspect-ratio: 1; border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: var(--dx-text-sm); color: var(--dx-ink); cursor: pointer; display: grid; place-items: center; }
 .dx-dp-cell.is-empty { pointer-events: none; }
 .dx-dp-cell:hover:not(.is-empty) { background: var(--dx-panel-2); }
@@ -757,10 +757,22 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 /* --- Calendar ---------------------------------------------------------- */
 .dx-cal { background: var(--dx-panel); border: 1px solid var(--dx-line); border-radius: var(--dx-radius-lg); box-shadow: var(--dx-shadow-sm); padding: 14px; width: 100%; max-width: 340px; }
 .dx-cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
-.dx-cal-title { flex: 1; text-align: center; font-weight: 600; font-size: var(--dx-text-md); text-transform: capitalize; }
+/* Sentence case, NOT title case: `text-transform: capitalize` capitalises EVERY
+   word, which turns Intl's "novembro de 2026" (pt) into "Novembro De 2026" and
+   "novembre 2026" / "noviembre de 2026" likewise. Only the first letter of the
+   whole string may change. These spans are flex/grid items, so they are
+   blockified and ::first-letter applies. */
+.dx-cal-title { flex: 1; text-align: center; font-weight: 600; font-size: var(--dx-text-md); }
+.dx-cal-title::first-letter { text-transform: uppercase; }
 .dx-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .dx-cal-dow { margin-bottom: 5px; }
-.dx-cal-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; text-transform: capitalize; }
+/* A grid item will not shrink below its content without min-width:0, so a long
+   locale name (CLDR's abbreviated weekday in European Portuguese is the whole
+   word, "segunda") would push the header off its columns. Clip instead; the
+   full name stays in the DOM and on `title`. Pass `weekdayNames` to choose a
+   shorter convention. */
+.dx-cal-wd { text-align: center; font-size: var(--dx-text-xs); color: var(--dx-mut); font-weight: 600; padding: 3px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dx-cal-wd::first-letter { text-transform: uppercase; }
 .dx-cal-cell { position: relative; aspect-ratio: 1; border: 0; background: transparent; border-radius: var(--dx-radius-sm); font: inherit; font-size: var(--dx-text-sm); color: var(--dx-ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .dx-cal-cell.is-empty { pointer-events: none; }
 .dx-cal-cell:hover:not(.is-empty) { background: var(--dx-panel-2); }
@@ -1139,7 +1151,8 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-tp-due { display: inline-flex; align-items: center; gap: 3px; }
 .dx-tp-bar { display: block; width: 100%; height: 3px; margin-top: 3px; }
 .dx-tp-bar-fill { fill: var(--dx-accent); }
-.dx-tp-pri { flex: none; align-self: center; padding: 1px 7px; border-radius: var(--dx-radius-full); font-size: var(--dx-text-xs); font-weight: var(--dx-weight-medium); text-transform: capitalize; }
+.dx-tp-pri { flex: none; align-self: center; padding: 1px 7px; border-radius: var(--dx-radius-full); font-size: var(--dx-text-xs); font-weight: var(--dx-weight-medium); }
+.dx-tp-pri::first-letter { text-transform: uppercase; }
 .dx-tp-pri.is-neg { background: var(--dx-neg-weak); color: var(--dx-neg); }
 .dx-tp-pri.is-warn { background: var(--dx-warn-weak); color: var(--dx-warn); }
 .dx-tp-pri.is-mut { background: var(--dx-gray-100); color: var(--dx-mut); }

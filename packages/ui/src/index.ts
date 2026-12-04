@@ -11,9 +11,26 @@ import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { checkbox } from "./controls.ts";
 import { exportMenu } from "./tables.ts";
 import type { ExportColumn, ExportFormat } from "./export.ts";
+import { uiLabel, type UiLabelOverrides } from "./labels.ts";
 
 export type { Tone, Size, SizeTier, Maybe } from "./base.ts";
 export { resolveSize, sizeClass } from "./base.ts";
+
+// Translating the kit: one `setUiLabels` per application, or `labels` per call.
+export {
+  setUiLabels,
+  uiLabels,
+  uiLabel,
+  uiWeekdayNames,
+  DEFAULT_UI_LABELS,
+  type UiLabels,
+  type UiLabelKey,
+  type UiLabelParams,
+  type UiLabelResolver,
+  type UiLabelOverrides,
+  type UiLocaleNames,
+  type UiDictionary,
+} from "./labels.ts";
 
 export { virtualList, visibleRange } from "./virtual.ts";
 export type { VirtualListOptions, VisibleRange } from "./virtual.ts";
@@ -73,6 +90,8 @@ export interface AppShellOptions {
    *  `search` when no `search` is given. */
   topbar?: Maybe<TemplateResult>;
   content: Maybe<TemplateResult>;
+  /** Override this shell's strings (wins over `setUiLabels`). */
+  labels?: UiLabelOverrides;
 }
 
 /** A dashboard shell: dark sidebar nav + top bar (search/topbar + user) + content.
@@ -97,8 +116,8 @@ export function appShell(o: AppShellOptions): TemplateResult {
     : "";
   const left = o.search
     ? html`<div class="dx-search"><input
-        placeholder=${o.search.placeholder ?? "Search…"}
-        aria-label=${o.search.placeholder ?? "Search"}
+        placeholder=${() => o.search!.placeholder ?? uiLabel("searchPlaceholder", undefined, o.labels)}
+        aria-label=${() => o.search!.placeholder ?? uiLabel("searchLabel", undefined, o.labels)}
         type="search"
         @input=${(e: Event) => o.search!.onInput?.((e.target as HTMLInputElement).value)}
       /></div>`
@@ -109,14 +128,14 @@ export function appShell(o: AppShellOptions): TemplateResult {
     <div class="dx-nav-backdrop" @click=${() => navOpen.set(false)}></div>
     <aside class="dx-side">
       <div class="dx-brand">${o.brand}</div>
-      <nav class="dx-nav" aria-label="Primary">${() => read(o.nav).map(navItem)}</nav>
+      <nav class="dx-nav" aria-label=${() => uiLabel("shellNavLabel", undefined, o.labels)}>${() => read(o.nav).map(navItem)}</nav>
     </aside>
     <div class="dx-main">
       <header class="dx-top">
         <button
           class="dx-burger"
           type="button"
-          aria-label="Toggle navigation"
+          aria-label=${() => uiLabel("shellNavToggle", undefined, o.labels)}
           aria-expanded=${() => (navOpen() ? "true" : "false")}
           @click=${() => navOpen.set(!navOpen())}
         >☰</button>
@@ -206,6 +225,9 @@ export interface DataTableOptions<T> {
   striped?: boolean;
   /** Keep the header visible while the body scrolls inside `.dx-tbl-wrap`. */
   stickyHeader?: boolean;
+  /** Override this table's strings (wins over `setUiLabels`). A fully Portuguese
+   *  table needs nothing else — no DOM poking after mount. */
+  labels?: UiLabelOverrides;
 }
 
 const cellValue = <T,>(col: Column<T>, row: T): string | number =>
@@ -377,6 +399,10 @@ export function dataTable<T>(o: DataTableOptions<T>): TemplateResult {
   };
   const isLoading = (): boolean => read(o.loading ?? false);
 
+  // Labels resolve per read (inside a thunk), so `setUiLabels` re-derives the text.
+  const t = (key: Parameters<typeof uiLabel>[0], params?: Parameters<typeof uiLabel>[1]): string =>
+    uiLabel(key, params, o.labels);
+
   const from = (): number => (total() === 0 ? 0 : Math.min(page(), pageCount() - 1) * pageSize + 1);
   const to = (): number => Math.min(from() + pageSize - 1, total());
 
@@ -386,8 +412,8 @@ export function dataTable<T>(o: DataTableOptions<T>): TemplateResult {
       ${o.search === false
         ? ""
         : html`<div class="dx-tbl-search"><input
-            placeholder="Search…"
-            aria-label=${o.title ? `Search ${o.title}` : "Search records"}
+            placeholder=${() => t("searchPlaceholder")}
+            aria-label=${() => (o.title ? t("tableSearchLabelOf", { title: o.title }) : t("tableSearchLabel"))}
             type="search"
             @input=${(e: Event) => onSearch((e.target as HTMLInputElement).value)}
           /></div>`}
@@ -399,24 +425,25 @@ export function dataTable<T>(o: DataTableOptions<T>): TemplateResult {
             columns: o.columns.map((c) => ({ key: c.key, label: c.label, value: c.value }) as ExportColumn<T>),
             filename: (o.exportable === true ? undefined : o.exportable.filename) ?? (o.title ? o.title.toLowerCase().replace(/\s+/g, "-") : "export"),
             formats: o.exportable === true ? undefined : o.exportable.formats,
+            labels: o.labels,
           })
         : ""}
     </div>
     <div class="dx-tbl-wrap">
-      <table class=${cx("dx-tbl", o.density === "compact" && "is-compact", o.striped && "is-striped", o.stickyHeader && "is-sticky")} aria-label=${o.title ?? "Data table"}>
+      <table class=${cx("dx-tbl", o.density === "compact" && "is-compact", o.striped && "is-striped", o.stickyHeader && "is-sticky")} aria-label=${() => o.title ?? t("tableLabel")}>
         <thead><tr>${o.selectable
           ? html`<th class="dx-tbl-sel">${checkbox({ checked: () => allOnPage(), onChange: (on) => togglePage(on) })}</th>`
           : ""}${list(o.columns, (c) => c.key, header)}</tr></thead>
         <tbody>${() => (isLoading() ? skeletonBody() : "")}${list(() => (isLoading() ? [] : paged()), (r) => o.rowKey(r), row)}</tbody>
       </table>
     </div>
-    ${() => (!isLoading() && total() === 0 ? html`<div class="dx-tbl-empty" role="status">No records match your filter.</div>` : "")}
+    ${() => (!isLoading() && total() === 0 ? html`<div class="dx-tbl-empty" role="status">${() => t("tableEmpty")}</div>` : "")}
     <div class="dx-tbl-foot">
-      <span aria-live="polite">Showing ${from} – ${to} of ${total}</span>
+      <span aria-live="polite">${() => t("tableRange", { from: from(), to: to(), total: total() })}</span>
       <div class="dx-spacer"></div>
-      <button class="dx-btn" aria-label="Previous page" ?disabled=${() => page() <= 0} @click=${() => page.set(Math.max(0, page() - 1))}>‹ Prev</button>
-      <span>Page ${() => Math.min(page(), pageCount() - 1) + 1} / ${pageCount}</span>
-      <button class="dx-btn" aria-label="Next page" ?disabled=${() => page() >= pageCount() - 1} @click=${() => page.set(Math.min(pageCount() - 1, page() + 1))}>Next ›</button>
+      <button class="dx-btn" aria-label=${() => t("prevPage")} ?disabled=${() => page() <= 0} @click=${() => page.set(Math.max(0, page() - 1))}>${() => t("tablePrev")}</button>
+      <span>${() => t("tablePageOf", { page: Math.min(page(), pageCount() - 1) + 1, count: pageCount() })}</span>
+      <button class="dx-btn" aria-label=${() => t("nextPage")} ?disabled=${() => page() >= pageCount() - 1} @click=${() => page.set(Math.min(pageCount() - 1, page() + 1))}>${() => t("tableNext")}</button>
     </div>
   </section>`;
 }
