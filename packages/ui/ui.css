@@ -26,7 +26,9 @@
   --dx-panel-2: var(--dx-gray-50);
   --dx-ink: var(--dx-gray-900);
   --dx-ink-2: var(--dx-gray-700);
-  --dx-mut: var(--dx-gray-500);
+  /* Secondary text: between gray-500 and gray-600, 4.97:1 on the page (gray-100)
+     and 5.45:1 on a panel; gray-500 alone was 4.34:1 on the page. */
+  --dx-mut: #5b6b7f;
   --dx-line: var(--dx-gray-200);
   --dx-line2: var(--dx-gray-100);
 
@@ -40,13 +42,17 @@
   --dx-primary: var(--dx-gray-900);
   --dx-primary-ink: #ffffff;
   --dx-primary-hover: var(--dx-gray-700);
-  --dx-pos: #16a34a;
+  /* State colours: the 700 shades, so a badge's 12px text reads on its own tint
+     (4.8:1 or more, WCAG AA) and white reads on a filled button (5:1 or more).
+     The 600 shades gave 3.1–4.4:1 on the tints. */
+  --dx-pos: #15803d;
   --dx-pos-weak: #f0fdf4;
-  --dx-neg: #dc2626;
+  --dx-neg: #b91c1c;
+  --dx-neg-hover: #991b1b;
   --dx-neg-weak: #fef2f2;
-  --dx-warn: #d97706;
+  --dx-warn: #b45309;
   --dx-warn-weak: #fffbeb;
-  --dx-info: #0891b2;
+  --dx-info: #0e7490;
   --dx-info-weak: #ecfeff;
 
   /* --- Dark surface (terminal, code panes) — kept dark in both themes --- */
@@ -161,6 +167,13 @@
   --dx-primary: #f1f5f9;
   --dx-primary-ink: #0b1120;
   --dx-primary-hover: #e2e8f0;
+  /* The state colours keep their earlier shades in dark: one shade cannot be
+     both text on the dark tints and a fill under white text. */
+  --dx-pos: #16a34a;
+  --dx-neg: #dc2626;
+  --dx-neg-hover: #b91c1c;
+  --dx-warn: #d97706;
+  --dx-info: #0891b2;
   --dx-pos-weak: #0e2a1c;
   --dx-neg-weak: #2a1515;
   --dx-warn-weak: #2a2110;
@@ -199,6 +212,11 @@
     --dx-primary: #f1f5f9;
     --dx-primary-ink: #0b1120;
     --dx-primary-hover: #e2e8f0;
+    --dx-pos: #16a34a;
+    --dx-neg: #dc2626;
+    --dx-neg-hover: #b91c1c;
+    --dx-warn: #d97706;
+    --dx-info: #0891b2;
     --dx-pos-weak: #0e2a1c;
     --dx-neg-weak: #2a1515;
     --dx-warn-weak: #2a2110;
@@ -387,7 +405,7 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-btn.is-subtle { background: var(--dx-panel-2); border-color: var(--dx-line); color: var(--dx-ink-2); }
 .dx-btn.is-subtle:hover { background: var(--dx-gray-100); }
 .dx-btn.is-danger { background: var(--dx-neg); border-color: var(--dx-neg); color: #fff; }
-.dx-btn.is-danger:hover { background: #b91c1c; border-color: #b91c1c; }
+.dx-btn.is-danger:hover { background: var(--dx-neg-hover); border-color: var(--dx-neg-hover); }
 .dx-btn-ico { display: inline-flex; width: 15px; height: 15px; }
 .dx-btn-ico svg { width: 100%; height: 100%; }
 .dx-btn-group { display: inline-flex; }
@@ -412,7 +430,8 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 
 /* --- Inputs / textarea / field / select -------------------------------- */
 .dx-input { width: 100%; height: var(--dx-ctl-h); padding: 0 var(--dx-ctl-pad-x); border: 1px solid var(--dx-line); border-radius: var(--dx-radius); font: inherit; font-size: var(--dx-ctl-fs); background: var(--dx-panel); color: var(--dx-ink); }
-.dx-input::placeholder { color: var(--dx-gray-400); }
+/* gray-500: 4.76:1 on a light panel and 6.9:1 on a dark one (gray-400 was 2.56 and 2.34). */
+.dx-input::placeholder { color: var(--dx-gray-500); }
 .dx-input:focus-visible { outline: 2px solid var(--dx-ring); outline-offset: 1px; border-color: var(--dx-accent); }
 .dx-input:disabled { background: var(--dx-panel-2); color: var(--dx-mut); cursor: not-allowed; }
 .dx-input[aria-invalid="true"] { border-color: var(--dx-neg); }
@@ -1240,14 +1259,18 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 }
 
 /* --- Description list (dx-dl) ------------------------------------------------
-   A semantic <dl> of <dt>/<dd> pairs on a responsive CSS grid. Columns collapse
-   to one on narrow screens (auto-fit minmax). "inline" places the term beside the
+   A semantic <dl> of <dt>/<dd> pairs on a responsive CSS grid of exactly the
+   columns asked for, fewer on narrower screens (3 → 2 under 1100px, 2 or 3 → 1
+   under 760px). auto-fit minmax() gave four or more columns on a wide card, each
+   value squeezed beside its term. "inline" places the term beside the
    value; "stacked" places it above. All look is token-driven; dark mode is
    inherited via the semantic tokens. */
 .dx-dl { display: grid; gap: var(--dx-space-4) var(--dx-space-6); margin: 0; color: var(--dx-ink); }
 .dx-dl.is-cols-1 { grid-template-columns: 1fr; }
-.dx-dl.is-cols-2 { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
-.dx-dl.is-cols-3 { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.dx-dl.is-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dx-dl.is-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .dx-dl.is-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .dx-dl.is-cols-2, .dx-dl.is-cols-3 { grid-template-columns: minmax(0, 1fr); } }
 
 .dx-dl-item { min-width: 0; }
 .dx-dl-item.is-span { grid-column: 1 / -1; }
