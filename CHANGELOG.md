@@ -107,6 +107,23 @@ all `@dxjs/*` packages share one version line.
   `title`. The kit does not invent an abbreviation for a language it does not
   know — pass `weekdayNames` for the convention you want.
 
+- **@dxjs/ui — `descriptionList({ columns })` has the columns asked for.** `is-cols-2` and
+  `is-cols-3` were `repeat(auto-fit, minmax(…, 1fr))`: four or more columns on a wide card
+  (each value squeezed beside its term — an email broke into four lines, a badge inside
+  itself) and one on a narrow one. Now exactly 2 or 3, fewer on narrow screens (3 → 2 under
+  1100px; 2 or 3 → 1 under 760px).
+- **@dxjs/ui — the light theme meets WCAG AA for its small text.** The state colours move to
+  the 700 shades (`--dx-pos` `#15803d`, `--dx-neg` `#b91c1c`, `--dx-warn` `#b45309`,
+  `--dx-info` `#0e7490`): a badge's text on its own tint goes from 3.1–4.4:1 to 4.8–5.9:1,
+  and white on a filled button stays above 5:1. `--dx-mut` becomes `#5b6b7f` (4.97:1 on the
+  page, where gray-500 gave 4.34:1). The input placeholder uses `--dx-gray-500` (4.76:1 on a
+  light panel and 6.9:1 on a dark one; gray-400 gave 2.56 and 2.34). The danger button's
+  hover is a token, `--dx-neg-hover`, instead of a hard-coded `#b91c1c`.
+- The **dark theme keeps its state colours** as they were, pinned in its own blocks: one shade
+  cannot be both text on the dark tints and a fill under white text. Splitting text and fill
+  colours there is a later change (today `--dx-neg` reads 3.57:1 and `--dx-info` 4.23:1 on
+  their dark tints).
+
 ### Docs
 
 - The `@dxjs/ui` page gains a **Translating the kit** section with a live language

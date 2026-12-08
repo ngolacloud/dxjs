@@ -1,6 +1,6 @@
 // @dxjs/ui/desclist — a key/value description list. Renders a semantic <dl> of
-// <dt>/<dd> pairs laid out on a CSS grid: one, two or three columns that collapse
-// to a single column on narrow screens (auto-fit minmax), with an optional
+// <dt>/<dd> pairs laid out on a CSS grid of exactly one, two or three columns,
+// fewer on narrow screens (3 → 2 under 1100px, → 1 under 760px), with an optional
 // term-beside-value (inline) or term-over-value (stacked) layout. An item can span
 // every column. Class-only styling (CSP-safe) — the look lives in CSS; values may
 // be reactive accessors.
@@ -20,7 +20,7 @@ export interface DescItem {
 
 export interface DescriptionListOptions {
   items: Maybe<DescItem[]>;
-  /** Column count on wide screens (default 1); collapses to 1 when narrow. */
+  /** Column count on wide screens (default 1): exactly that many; fewer when narrow. */
   columns?: 1 | 2 | 3;
   /** "inline" = term beside value (default); "stacked" = term over value. */
   layout?: "stacked" | "inline";
