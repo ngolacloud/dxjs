@@ -79,6 +79,109 @@ test("appShell renders the topbar and the search field together, topbar first", 
   assert.equal(typed, "web");
 });
 
+test("appShell groups nav items, keeps bare items alongside, and preserves the caller's order", () => {
+  const host = body();
+  render(
+    appShell({
+      brand: "Delonix UI",
+      nav: [
+        { label: "Overview", active: true },
+        { label: "Compute", items: [{ label: "Containers" }, { label: "Machines" }] },
+        { label: "Govern", items: [{ label: "Audit" }] },
+      ],
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  // Two groups, one bare item, four items in all.
+  const groups = [...host.querySelectorAll(".dx-nav-group")].map((g) => g.textContent!.trim());
+  assert.deepEqual(groups, ["Compute", "Govern"]);
+  assert.equal(host.querySelectorAll(".dx-nav-item").length, 4);
+  // Each item sits inside its own group, not merely somewhere in the nav: this
+  // is what a flat `NavItem[]` could never express.
+  const sections = host.querySelectorAll(".dx-nav-section");
+  assert.equal(sections.length, 2);
+  assert.deepEqual(
+    [...sections[0]!.querySelectorAll(".dx-nav-item")].map((b) => b.textContent!.trim()),
+    ["Containers", "Machines"],
+  );
+  assert.deepEqual(
+    [...sections[1]!.querySelectorAll(".dx-nav-item")].map((b) => b.textContent!.trim()),
+    ["Audit"],
+  );
+  // The bare item is still a direct child of the nav, and comes first.
+  const nav = host.querySelector(".dx-nav")!;
+  assert.equal(nav.children[0]!.className, "dx-nav-item is-active");
+  // A group is named for a screen reader even though its label is decoration.
+  assert.equal(sections[0]!.getAttribute("role"), "group");
+  assert.equal(sections[0]!.getAttribute("aria-label"), "Compute");
+});
+
+test("a flat nav renders no group at all", () => {
+  const host = body();
+  render(
+    appShell({ brand: "B", nav: [{ label: "One" }, { label: "Two" }], content: html`<p>c</p>` }),
+    host,
+  );
+  assert.equal(host.querySelectorAll(".dx-nav-group").length, 0);
+  assert.equal(host.querySelectorAll(".dx-nav-section, .dx-nav-fold").length, 0);
+  assert.equal(host.querySelectorAll(".dx-nav-item").length, 2);
+});
+
+test("a collapsible group is a details element, open unless the caller says otherwise", () => {
+  const host = body();
+  render(
+    appShell({
+      brand: "B",
+      nav: [
+        { label: "Shown", collapsible: true, items: [{ label: "A" }] },
+        { label: "Folded", collapsible: true, open: false, items: [{ label: "B" }] },
+        { label: "Static", items: [{ label: "C" }] },
+      ],
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  const folds = host.querySelectorAll("details.dx-nav-fold");
+  assert.equal(folds.length, 2, "only the collapsible groups become a details");
+  assert.ok(folds[0]!.hasAttribute("open"), "a collapsible group starts open");
+  assert.ok(!folds[1]!.hasAttribute("open"), "open: false starts it folded");
+  // The label is the summary, so folding needs no script and no inline handler.
+  assert.equal(folds[0]!.querySelector("summary.dx-nav-group")!.textContent!.trim(), "Shown");
+  // A folded group still renders its items: `details` hides them, the DOM keeps
+  // them, so the link is reachable by find-in-page and by the test.
+  assert.equal(folds[1]!.querySelectorAll(".dx-nav-item").length, 1);
+});
+
+test("selecting an item inside a group fires onSelect and closes the drawer", () => {
+  const host = body();
+  let picked = "";
+  render(
+    appShell({
+      brand: "B",
+      nav: [{ label: "Compute", items: [{ label: "Containers", onSelect: () => (picked = "c") }] }],
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  const shell = host.querySelector(".dx-shell")!;
+  host.querySelector(".dx-burger")!.dispatchEvent(new Event("click"));
+  assert.match(shell.className, /is-nav-open/, "the burger opens the drawer");
+  host.querySelector(".dx-nav-section .dx-nav-item")!.dispatchEvent(new Event("click"));
+  assert.equal(picked, "c");
+  assert.doesNotMatch(shell.className, /is-nav-open/, "selecting closes the drawer");
+});
+
+test("a reactive nav can switch between flat and grouped", () => {
+  const host = body();
+  const nav = signal<Parameters<typeof appShell>[0]["nav"]>([{ label: "One" }]);
+  render(appShell({ brand: "B", nav, content: html`<p>c</p>` }), host);
+  assert.equal(host.querySelectorAll(".dx-nav-group").length, 0);
+  nav.set([{ label: "Compute", items: [{ label: "Containers" }] }]);
+  assert.equal(host.querySelectorAll(".dx-nav-group").length, 1);
+  assert.equal(host.querySelectorAll(".dx-nav-item").length, 1);
+});
+
 test("appShell with only a topbar still puts it where the search would be", () => {
   const host = body();
   render(

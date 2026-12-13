@@ -87,10 +87,15 @@ const Dashboard = component(() => {
 
   return appShell({
     brand: "TalentPros",
-    nav: () =>
-      ["Overview", "Companies", "Analytics", "Coupons", "Broadcasts", "Activity Logs", "System Alerts", "Admin Management", "Settings"].map(
-        navItem,
-      ),
+    // Grouped navigation under the production policy: one loose item, a static
+    // group, and two folding ones. The folds are <details>, so opening a group
+    // runs no script of ours — there is nothing here for the CSP to block.
+    nav: () => [
+      navItem("Overview"),
+      { label: "Customers", items: ["Companies", "Analytics", "Coupons", "Broadcasts"].map(navItem) },
+      { label: "Operations", collapsible: true, items: ["Activity Logs", "System Alerts"].map(navItem) },
+      { label: "Admin", collapsible: true, open: false, items: ["Admin Management", "Settings"].map(navItem) },
+    ],
     user: { name: "Super Admin", initials: "AU" },
     search: { placeholder: "Search companies, invoices…" },
     content,
