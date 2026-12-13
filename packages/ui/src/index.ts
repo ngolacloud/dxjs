@@ -86,8 +86,9 @@ export interface AppShellOptions {
   nav: Maybe<NavItem[]>;
   user?: { name: string; initials: string };
   search?: { placeholder?: string; onInput?: (value: string) => void };
-  /** Extra top-bar content on the left (e.g. a token field). Takes the place of
-   *  `search` when no `search` is given. */
+  /** Extra top-bar content on the left (e.g. a token field, an environment
+   *  selector, a connection indicator). Rendered BEFORE `search`; given alone,
+   *  it takes the search field's place. */
   topbar?: Maybe<TemplateResult>;
   content: Maybe<TemplateResult>;
   /** Override this shell's strings (wins over `setUiLabels`). */
@@ -114,16 +115,23 @@ export function appShell(o: AppShellOptions): TemplateResult {
   const user = o.user
     ? html`<div class="dx-user"><span class="dx-avatar">${o.user.initials}</span>${o.user.name}</div>`
     : "";
-  const left = o.search
+  // `topbar` and `search` are not alternatives. A console that must keep an
+  // environment selector or a connection indicator on screen AND offer search
+  // used to have to rebuild this bar by hand, because whichever came second was
+  // silently dropped. Both now render, topbar first; either alone behaves as
+  // before, and the empty `.dx-search` keeps the user block to the right when
+  // neither is given.
+  const searchField = o.search
     ? html`<div class="dx-search"><input
         placeholder=${() => o.search!.placeholder ?? uiLabel("searchPlaceholder", undefined, o.labels)}
         aria-label=${() => o.search!.placeholder ?? uiLabel("searchLabel", undefined, o.labels)}
         type="search"
         @input=${(e: Event) => o.search!.onInput?.((e.target as HTMLInputElement).value)}
       /></div>`
-    : o.topbar
-      ? html`${() => read(o.topbar!)}`
-      : html`<div class="dx-search"></div>`;
+    : "";
+  const extra = o.topbar ? html`${() => read(o.topbar!)}` : "";
+  const left =
+    o.search || o.topbar ? html`${extra}${searchField}` : html`<div class="dx-search"></div>`;
   return html`<div class=${() => cx("dx-shell", navOpen() && "is-nav-open")}>
     <div class="dx-nav-backdrop" @click=${() => navOpen.set(false)}></div>
     <aside class="dx-side">

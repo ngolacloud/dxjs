@@ -6,6 +6,19 @@ all `@dxjs/*` packages share one version line.
 
 ## Unreleased
 
+### Fixed
+
+- **`appShell` renders `search` and `topbar` together.** They were alternatives:
+  whichever came second was silently dropped, because `search` won and `topbar`
+  only ever appeared in its absence. A console that has to keep something on
+  screen — an environment selector, a connection indicator, a tenant name — *and*
+  offer search had no option but to abandon `appShell` and rebuild the bar by
+  hand, which is what the Delonix UI console did on 2026-12-13.
+
+  Both now render, `topbar` first, then the search field. Either one alone
+  behaves exactly as before, and so does neither, so no existing caller changes:
+  passing both did nothing useful until now.
+
 ### Added
 
 - **@dxjs/ui is translatable.** Every user-facing string the kit renders — visible
