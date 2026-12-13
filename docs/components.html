@@ -1030,7 +1030,7 @@ radioGroup({
     <section class="doc" data-route="appShell">
       <p class="eyebrow">Structure</p>
       <h2>appShell</h2>
-      <p class="sub">A dashboard shell: a dark sidebar nav, a top bar (search or custom content plus the user) and a content region. Below ~860px the sidebar becomes a slide-in drawer toggled by the hamburger — a signal drives a class, so it stays CSP-safe.</p>
+      <p class="sub">A dashboard shell: a sidebar nav, a top bar (custom content, search, or both, plus the user) and a content region. Navigation items can be flat or gathered into labelled groups, and a group can fold. Below ~860px the sidebar becomes a slide-in drawer toggled by the hamburger — a signal drives a class, so it stays CSP-safe.</p>
 
       <div class="preview">
         <div class="preview-head">Preview</div>
@@ -1040,8 +1040,15 @@ radioGroup({
               <div class="dx-brand">NgolaCloud</div>
               <nav class="dx-nav" aria-label="Primary">
                 <button class="dx-nav-item is-active" aria-current="page"><span class="dx-dot" aria-hidden="true"></span>Overview</button>
-                <button class="dx-nav-item"><span class="dx-dot" aria-hidden="true"></span>Projects</button>
-                <button class="dx-nav-item"><span class="dx-dot" aria-hidden="true"></span>Billing</button>
+                <div class="dx-nav-section" role="group" aria-label="Work">
+                  <div class="dx-nav-group" aria-hidden="true">Work</div>
+                  <button class="dx-nav-item"><span class="dx-dot" aria-hidden="true"></span>Projects</button>
+                  <button class="dx-nav-item"><span class="dx-dot" aria-hidden="true"></span>Billing</button>
+                </div>
+                <details class="dx-nav-fold" open>
+                  <summary class="dx-nav-group">Admin</summary>
+                  <button class="dx-nav-item"><span class="dx-dot" aria-hidden="true"></span>Members</button>
+                </details>
               </nav>
             </aside>
             <div class="dx-main">
@@ -1067,8 +1074,15 @@ appShell({
   search: { placeholder: "Search…", onInput: (q) =&gt; query.set(q) },
   nav: [
     { label: "Overview", active: true, onSelect: () =&gt; go("overview") },
-    { label: "Projects", onSelect: () =&gt; go("projects") },
-    { label: "Billing", onSelect: () =&gt; go("billing") },
+    // A group: a label and its items. Mixes freely with bare items.
+    { label: "Work", items: [
+      { label: "Projects", onSelect: () =&gt; go("projects") },
+      { label: "Billing", onSelect: () =&gt; go("billing") },
+    ] },
+    // `collapsible` makes the label a &lt;summary&gt;: folding needs no script.
+    { label: "Admin", collapsible: true, items: [
+      { label: "Members", onSelect: () =&gt; go("members") },
+    ] },
   ],
   content: html`&lt;p&gt;Dashboard content goes here.&lt;/p&gt;`,
 });</code></pre>
@@ -1079,10 +1093,10 @@ appShell({
           <thead><tr><th>Prop</th><th>Type</th><th>Notes</th></tr></thead>
           <tbody>
             <tr><td><code>brand</code></td><td><span class="ty">string</span></td><td>Wordmark at the top of the sidebar.</td></tr>
-            <tr><td><code>nav</code></td><td><span class="ty">Maybe&lt;NavItem[]&gt;</span></td><td><code>{ label, active?, onSelect? }</code> (reactive).</td></tr>
+            <tr><td><code>nav</code></td><td><span class="ty">Maybe&lt;NavEntry[]&gt;</span></td><td>An item, <code>{ label, active?, onSelect? }</code>, or a group, <code>{ label, items, collapsible?, open? }</code> — told apart by <code>items</code>. One level deep; a group is a static heading unless <code>collapsible</code>, and then open unless <code>open: false</code>. Reactive.</td></tr>
             <tr><td><code>user</code></td><td><span class="ty">{ name, initials }</span></td><td>Top-bar user chip with an avatar.</td></tr>
             <tr><td><code>search</code></td><td><span class="ty">{ placeholder?, onInput? }</span></td><td>Top-bar search box.</td></tr>
-            <tr><td><code>topbar</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>Custom left content when no <code>search</code> is given.</td></tr>
+            <tr><td><code>topbar</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>Custom left content — an environment selector, a connection indicator. Rendered <em>before</em> <code>search</code>, and the two are not alternatives: give both and both appear. Given alone, it takes the search field's place.</td></tr>
             <tr><td><code>content</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>The main region (reactive).</td></tr>
           </tbody>
         </table>
