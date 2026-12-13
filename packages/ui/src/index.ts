@@ -81,9 +81,25 @@ export interface NavItem {
   active?: boolean;
   onSelect?: () => void;
 }
+/** A labelled set of navigation items. One level deep on purpose: a group holds
+ *  items, never other groups — a sidebar that needs a tree needs a tree
+ *  component, not a shell. */
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+  /** Let the reader fold the group away. Omitted, the label is a static
+   *  heading and everything under it stays on screen. */
+  collapsible?: boolean;
+  /** Only read when `collapsible`: start folded. Default is open, because a
+   *  console that hides its own navigation on first paint teaches nothing. */
+  open?: boolean;
+}
+/** What `nav` accepts: a bare item, or a group of them. The two mix freely, so
+ *  a shell can keep "Overview" at the top and group the rest. */
+export type NavEntry = NavItem | NavGroup;
 export interface AppShellOptions {
   brand: string;
-  nav: Maybe<NavItem[]>;
+  nav: Maybe<NavEntry[]>;
   user?: { name: string; initials: string };
   search?: { placeholder?: string; onInput?: (value: string) => void };
   /** Extra top-bar content on the left (e.g. a token field, an environment
@@ -112,6 +128,21 @@ export function appShell(o: AppShellOptions): TemplateResult {
     >
       <span class="dx-dot" aria-hidden="true"></span>${item.label}
     </button>`;
+  // A group is told from an item by the array it carries, not by a tag field a
+  // caller could forget. `ui.css` has styled `.dx-nav-group` since the kit
+  // shipped; until now no component could emit it.
+  const isGroup = (e: NavEntry): e is NavGroup => Array.isArray((e as NavGroup).items);
+  const navGroup = (g: NavGroup): TemplateResult =>
+    g.collapsible
+      ? html`<details class="dx-nav-fold" open=${g.open !== false}>
+          <summary class="dx-nav-group">${g.label}</summary>
+          ${g.items.map(navItem)}
+        </details>`
+      : html`<div class="dx-nav-section" role="group" aria-label=${g.label}>
+          <div class="dx-nav-group" aria-hidden="true">${g.label}</div>
+          ${g.items.map(navItem)}
+        </div>`;
+  const navEntry = (e: NavEntry): TemplateResult => (isGroup(e) ? navGroup(e) : navItem(e));
   const user = o.user
     ? html`<div class="dx-user"><span class="dx-avatar">${o.user.initials}</span>${o.user.name}</div>`
     : "";
@@ -136,7 +167,7 @@ export function appShell(o: AppShellOptions): TemplateResult {
     <div class="dx-nav-backdrop" @click=${() => navOpen.set(false)}></div>
     <aside class="dx-side">
       <div class="dx-brand">${o.brand}</div>
-      <nav class="dx-nav" aria-label=${() => uiLabel("shellNavLabel", undefined, o.labels)}>${() => read(o.nav).map(navItem)}</nav>
+      <nav class="dx-nav" aria-label=${() => uiLabel("shellNavLabel", undefined, o.labels)}>${() => read(o.nav).map(navEntry)}</nav>
     </aside>
     <div class="dx-main">
       <header class="dx-top">

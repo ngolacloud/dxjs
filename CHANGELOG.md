@@ -21,6 +21,25 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`appShell` navigation can be grouped.** `nav` took a flat `NavItem[]`, so a
+  console with more than a handful of screens had one undifferentiated column of
+  buttons and no way to say which belonged together. `ui.css` had styled
+  `.dx-nav-group` since the kit shipped — a heading no component could emit, and
+  nothing in the repo used it.
+
+  `nav` now takes `NavEntry[]`: an item as before, or a group
+  `{ label, items, collapsible?, open? }`. The two are told apart by `items`
+  being an array, not by a tag field a caller could forget, and they mix freely,
+  so "Overview" can stay loose at the top with the rest gathered beneath it.
+  One level deep on purpose: a group holds items, never other groups — a sidebar
+  that needs a tree needs a tree component.
+
+  A group is a static heading by default. `collapsible: true` makes the label a
+  `<summary>` inside a `<details>`, so folding costs no script, no inline
+  handler and no state of ours; it starts open unless `open: false`, and a
+  folded group still renders its items, so find-in-page still reaches them.
+  A flat `nav` renders exactly the markup it did before, which a test now pins.
+
 - **@dxjs/ui is translatable.** Every user-facing string the kit renders — visible
   text, `aria-label`, `title`, `placeholder` — now comes from one dictionary with
   English defaults — **86 keys**, of which **85 strings across 23 components** had

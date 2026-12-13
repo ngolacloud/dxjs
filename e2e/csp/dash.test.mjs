@@ -42,6 +42,27 @@ test("dxjs/ui dashboard renders & the table works under strict CSP", async () =>
     assert.equal(painted.length, 2, "two dashboard charts");
     assert.ok(painted.every((n) => n > 500), `both charts painted (got ${painted})`);
 
+    // Grouped navigation: nine items as before, now under three labelled groups.
+    assert.equal((await page.$$(".dx-nav-item")).length, 9, "nine nav items");
+    assert.deepEqual(
+      await page.$$eval(".dx-nav-group", (els) => els.map((e) => e.textContent.trim())),
+      ["Customers", "Operations", "Admin"],
+      "three group labels, in the order the caller gave",
+    );
+    // The heading is styled by the linked stylesheet, not by an inline style the
+    // policy would refuse.
+    assert.equal(
+      await page.$eval(".dx-nav-group", (el) => getComputedStyle(el).textTransform),
+      "uppercase",
+      "the group heading is styled by ui.css",
+    );
+    // A folded group hides its items until the summary is clicked. This is
+    // `<details>`: no script of ours runs, and nothing is blocked.
+    const settings = page.locator('.dx-nav-item:has-text("Settings")');
+    assert.equal(await settings.isVisible(), false, "the folded group starts closed");
+    await page.click('summary:has-text("Admin")');
+    assert.equal(await settings.isVisible(), true, "clicking the summary unfolds the group");
+
     // The stylesheet actually applied (dark sidebar) — proves style-src 'self' loaded dash.css.
     const sideBg = await page.$eval(".dx-side", (el) => getComputedStyle(el).backgroundColor);
     assert.notEqual(sideBg, "rgba(0, 0, 0, 0)", "sidebar is styled by the linked stylesheet");
