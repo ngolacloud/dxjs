@@ -48,6 +48,52 @@ test("appShell renders brand + nav + content, and nav click fires onSelect", () 
   assert.equal(picked, "Companies");
 });
 
+test("appShell renders the topbar and the search field together, topbar first", () => {
+  const host = body();
+  let typed = "";
+  render(
+    appShell({
+      brand: "Delonix UI",
+      nav: [{ label: "Overview", active: true }],
+      topbar: html`<span id="env">casa-lab</span>`,
+      search: { placeholder: "Procurar", onInput: (v) => (typed = v) },
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  // Both are present: before this, whichever came second was silently dropped,
+  // so a console could not keep an environment selector on screen AND search.
+  const env = host.querySelector("#env");
+  const field = host.querySelector<HTMLInputElement>(".dx-search input");
+  assert.ok(env, "the topbar content is missing");
+  assert.ok(field, "the search field is missing");
+  // Order is part of the contract: the topbar sits to the left of the search.
+  assert.equal(
+    env!.compareDocumentPosition(field!) & 4 /* DOCUMENT_POSITION_FOLLOWING */,
+    4,
+    "the search field must follow the topbar",
+  );
+  // And the field still works.
+  field!.value = "web";
+  field!.dispatchEvent(new Event("input"));
+  assert.equal(typed, "web");
+});
+
+test("appShell with only a topbar still puts it where the search would be", () => {
+  const host = body();
+  render(
+    appShell({
+      brand: "B",
+      nav: [],
+      topbar: html`<span id="only">token</span>`,
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  assert.ok(host.querySelector("#only"), "the lone topbar is missing");
+  assert.equal(host.querySelectorAll(".dx-search input").length, 0);
+});
+
 test("appShell nav reflects a reactive active selection", () => {
   const host = body();
   const active = signal("a");
