@@ -122,7 +122,9 @@ As seis que importam primeiro — e repare que só a primeira falha de forma vis
 
 - [ ] **`ui` — F148, o único defeito que o utilizador final sente directamente.** Três overlays
       prendem quem navega por teclado. A correcção é pequena e o teste que falta está escrito em
-      [`ui/tasks.md`](ui/tasks.md) (TT-19, TT-20).
+      [`ui/tasks.md`](ui/tasks.md) (TT-19, TT-20, TT-22). **A forma da correcção já não está em
+      aberto:** o dono decidiu a 2026-12-14 que o foco vai para o primeiro elemento focável do
+      painel. Nada aqui espera por resposta — só por código.
 - [ ] **`seiva` (3 críticas em 236 linhas)** — é o pacote com pior relação defeito/linha e é o
       perfil do *backend* real. **F89 primeiro, e corrigir o teste antes do código:** o teste
       actual prova uma forma de `GrpcError` que nenhum adaptador do repo produz.

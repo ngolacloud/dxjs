@@ -648,5 +648,25 @@
     "units": 24,
     "capturas": 48,
     "ficheiros_md": 209
-  }
+  },
+  "decisions": [
+    {
+      "id": "F148",
+      "question": "Ao abrir um overlay, o foco vai para o primeiro elemento focavel do painel ou para o painel com tabindex=-1?",
+      "decided_by": "owner",
+      "decided_at": "2026-12-14T07:45:00Z",
+      "answer": "primeiro elemento focavel do painel",
+      "discarded": "painel com tabindex=-1",
+      "caveat": "painel sem nenhum focavel recebe tabindex=-1 e o foco vai para ele; sem esta excepcao o defeito mantem-se num modal so de texto",
+      "recorded_in": [
+        "_reversa_sdd/questions.md",
+        "_reversa_sdd/ui/requirements.md",
+        "_reversa_sdd/ui/design.md",
+        "_reversa_sdd/ui/tasks.md",
+        "_reversa_sdd/code-analysis.md",
+        "_reversa_sdd/confidence-report.md"
+      ],
+      "distinguishing_test": "TT-22"
+    }
+  ]
 }

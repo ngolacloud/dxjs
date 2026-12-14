@@ -137,6 +137,25 @@ Quando se lê document.activeElement
 Então ele está DENTRO da raiz do overlay
 # hoje: está fora, nos três
 
+# --- F148: a forma da correcção, decidida pelo dono a 2026-12-14 ---
+Dado um modal, um drawer ou uma commandPalette com pelo menos um elemento focável
+Quando open passa a verdadeiro
+Então document.activeElement é o PRIMEIRO focável do painel na ordem do documento
+E não é o painel
+
+Dado um modal sem nenhum elemento focável no painel
+Quando open passa a verdadeiro
+Então o foco vai para o próprio painel
+E o painel tem tabindex igual a -1
+
+Dado um overlay aberto e com o foco lá dentro
+Quando o utilizador percorre o painel com Tab até ao fim e carrega em Tab outra vez
+Então o foco volta ao primeiro focável do painel, sem sair dele
+
+Dado um overlay que fecha, seja por Escape, por clique no fundo ou por onClose
+Quando a transição termina
+Então o foco está de volta no elemento que o abriu
+
 ## Achado F148 — o Escape não fecha os overlays <a id="f148"></a>
 
 🔴 **Crítico.** Levantado pelo Visor em 2026-12-14, em Chromium 158, não por leitura de código.
@@ -183,6 +202,32 @@ rato. O foco também nunca é capturado nem devolvido — não há *focus trap* 
 
 **Prova visual:** [`screenshots/ui-estado-modal-aberto.png`](screenshots/ui-estado-modal-aberto.png) —
 repare no anel de foco, ainda no botão «Open modal», por trás do fundo escurecido.
+
+### Decisão do dono (2026-12-14) 🟢
+
+Havia duas correcções possíveis e as duas fechavam o defeito. **A escolhida: ao abrir, o foco
+vai para o primeiro elemento focável do painel.** A alternativa — dar `tabindex="-1"` ao painel
+e focá-lo — fica descartada.
+
+| | Escolhida | Descartada |
+|---|---|---|
+| Alvo do foco | primeiro focável do painel | o painel |
+| Formulário num `drawer` | o cursor já está no 1.º campo | é preciso um Tab antes de escrever |
+| `modal` só de leitura | o foco pousa no botão de fechar | nada é roubado a quem só quer ler |
+| Leitor de ecrã | anuncia o controlo | anuncia o diálogo inteiro |
+
+A escolha favorece o caso que mais aparece na consola: overlays com formulário dentro. O custo
+aceite é que, num `modal` de leitura, o foco pousa num controlo em vez do diálogo.
+
+**Ressalva que a decisão não cobria, e que a implementação tem de cobrir.** Um painel pode não
+ter elemento focável nenhum — um `modal` só de texto, sem botão de fechar. Aí não há «primeiro
+focável» e, sem saída, o defeito mantém-se exactamente como está hoje. Nesse caso, **e só
+nesse**, o foco vai para o painel, que recebe `tabindex="-1"`. Não é a correcção descartada a
+entrar pela janela: é o seu mecanismo usado como recurso quando a regra escolhida não tem onde
+se aplicar.
+
+Consequências: T-23 e os critérios acima; o teste que separa as duas correcções é o **TT-22**,
+que passa com a escolhida e falha com a descartada.
 
 ## Prioridade (MoSCoW)
 
