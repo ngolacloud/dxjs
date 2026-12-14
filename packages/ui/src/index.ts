@@ -106,7 +106,26 @@ export interface AppShellOptions {
    *  selector, a connection indicator). Rendered BEFORE `search`; given alone,
    *  it takes the search field's place. */
   topbar?: Maybe<TemplateResult>;
+  /** Top-bar content on the right, between `search` and `user` — help,
+   *  settings, a notification bell. Separate from `topbar` because the two ends
+   *  of a bar hold different things, and a caller should not have to lay the
+   *  whole bar out to put one icon on the right. */
+  headerActions?: Maybe<TemplateResult>;
+  /** Where the brand sits, and therefore the shape of the whole shell.
+   *
+   *  - `"sidebar"` (the default, and what every existing caller gets): the
+   *    brand is the top of the navigation pane.
+   *  - `"full-width"`: the brand is the first thing in a top bar that spans
+   *    the window, with the navigation pane beneath it. This is the shape a
+   *    console wants when the bar carries product-wide state — a liveness
+   *    indicator, an environment selector — because that state is not about
+   *    the navigation and should not look as if it were. */
+  header?: "sidebar" | "full-width";
   content: Maybe<TemplateResult>;
+  /** An optional details pane down the right-hand side, the same width on
+   *  every screen. Given, it becomes a third grid column; omitted, the shell
+   *  has two and nothing about it changes. */
+  aside?: Maybe<TemplateResult>;
   /** Override this shell's strings (wins over `setUiLabels`). */
   labels?: UiLabelOverrides;
 }
@@ -163,25 +182,50 @@ export function appShell(o: AppShellOptions): TemplateResult {
   const extra = o.topbar ? html`${() => read(o.topbar!)}` : "";
   const left =
     o.search || o.topbar ? html`${extra}${searchField}` : html`<div class="dx-search"></div>`;
-  return html`<div class=${() => cx("dx-shell", navOpen() && "is-nav-open")}>
-    <div class="dx-nav-backdrop" @click=${() => navOpen.set(false)}></div>
-    <aside class="dx-side">
-      <div class="dx-brand">${o.brand}</div>
-      <nav class="dx-nav" aria-label=${() => uiLabel("shellNavLabel", undefined, o.labels)}>${() => read(o.nav).map(navEntry)}</nav>
-    </aside>
+  const actions = o.headerActions ? html`${() => read(o.headerActions!)}` : "";
+  const burger = html`<button
+    class="dx-burger"
+    type="button"
+    aria-label=${() => uiLabel("shellNavToggle", undefined, o.labels)}
+    aria-expanded=${() => (navOpen() ? "true" : "false")}
+    @click=${() => navOpen.set(!navOpen())}
+  >☰</button>`;
+  const brand = html`<div class="dx-brand">${o.brand}</div>`;
+  const navPane = html`<nav class="dx-nav" aria-label=${() => uiLabel("shellNavLabel", undefined, o.labels)}>${() => read(o.nav).map(navEntry)}</nav>`;
+  const details = o.aside ? html`<aside class="dx-aside">${() => read(o.aside!)}</aside>` : "";
+  const backdrop = html`<div class="dx-nav-backdrop" @click=${() => navOpen.set(false)}></div>`;
+
+  // Two shapes, one shell. `full-width` lifts the bar out of `.dx-main` and
+  // makes it a child of the grid, so that it spans every column and can carry
+  // the brand; the sidebar shape is left exactly as it was, which is what keeps
+  // every existing caller rendering as before.
+  //
+  // The grid areas live in `ui.css`. Nothing here sets a style attribute: a
+  // policy that forbids `unsafe-inline` forbids it for layout too, and a shell
+  // that reached for one would be the first thing to break under the CSP this
+  // kit exists to survive.
+  if (o.header === "full-width") {
+    return html`<div
+      class=${() =>
+        cx("dx-shell", "is-header-full", o.aside && "has-aside", navOpen() && "is-nav-open")}
+    >
+      ${backdrop}
+      <header class="dx-top">${burger}${brand}${left}${actions}${user}</header>
+      <aside class="dx-side">${navPane}</aside>
+      <main class="dx-content">${() => read(o.content)}</main>
+      ${details}
+    </div>`;
+  }
+  return html`<div
+    class=${() => cx("dx-shell", o.aside && "has-aside", navOpen() && "is-nav-open")}
+  >
+    ${backdrop}
+    <aside class="dx-side">${brand}${navPane}</aside>
     <div class="dx-main">
-      <header class="dx-top">
-        <button
-          class="dx-burger"
-          type="button"
-          aria-label=${() => uiLabel("shellNavToggle", undefined, o.labels)}
-          aria-expanded=${() => (navOpen() ? "true" : "false")}
-          @click=${() => navOpen.set(!navOpen())}
-        >☰</button>
-        ${left}${user}
-      </header>
+      <header class="dx-top">${burger}${left}${actions}${user}</header>
       <main class="dx-content">${() => read(o.content)}</main>
     </div>
+    ${details}
   </div>`;
 }
 

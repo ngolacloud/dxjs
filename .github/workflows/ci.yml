@@ -33,8 +33,8 @@ jobs:
       - run: npm install
       - name: install Chromium for Playwright
         run: npx playwright install --with-deps chromium
-      - name: strict-CSP browser proofs (render + canvas + charts + vanilla + live SSE + dashboard)
-        run: node scripts/build.mjs && node --test e2e/csp/csp.test.mjs e2e/csp/canvas.test.mjs e2e/csp/chart.test.mjs e2e/csp/vanilla.test.mjs e2e/csp/live.test.mjs e2e/csp/dash.test.mjs
+      - name: strict-CSP browser proofs (render + canvas + charts + vanilla + live SSE + dashboard + shell)
+        run: node scripts/build.mjs && node --test e2e/csp/csp.test.mjs e2e/csp/canvas.test.mjs e2e/csp/chart.test.mjs e2e/csp/vanilla.test.mjs e2e/csp/live.test.mjs e2e/csp/dash.test.mjs e2e/csp/shell.test.mjs
       - name: HMR dev-server proof (signal survives an edit under strict CSP)
         run: npm run test:hmr
       - name: cloud-shell proof (Track D stack composed, under strict CSP)
