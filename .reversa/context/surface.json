@@ -1,0 +1,244 @@
+{
+  "generated_at": "2026-12-13T21:46:12Z",
+  "project_root": "/home/walter/workspaces/ngolacloud/dxjs",
+  "languages": [
+    {
+      "name": "TypeScript",
+      "extensions": [
+        ".ts",
+        ".tsx"
+      ],
+      "file_count": 270
+    },
+    {
+      "name": "JSON",
+      "extensions": [
+        ".json"
+      ],
+      "file_count": 56
+    },
+    {
+      "name": "JavaScript",
+      "extensions": [
+        ".mjs",
+        ".js"
+      ],
+      "file_count": 41
+    },
+    {
+      "name": "Markdown",
+      "extensions": [
+        ".md"
+      ],
+      "file_count": 31
+    },
+    {
+      "name": "HTML",
+      "extensions": [
+        ".html"
+      ],
+      "file_count": 14
+    },
+    {
+      "name": "CSS",
+      "extensions": [
+        ".css"
+      ],
+      "file_count": 11
+    },
+    {
+      "name": "YAML",
+      "extensions": [
+        ".yml"
+      ],
+      "file_count": 3
+    }
+  ],
+  "primary_language": "TypeScript",
+  "frameworks": [
+    {
+      "name": "dxjs (o próprio produto)",
+      "version": "1.5.0",
+      "source": "packages/*/package.json"
+    },
+    {
+      "name": "chart.js",
+      "version": "4.6.1",
+      "source": "packages/charts/package.json"
+    },
+    {
+      "name": "esbuild",
+      "version": "0.28.2",
+      "source": "package.json (devDependencies) + peer de @dxjs/dev"
+    },
+    {
+      "name": "TypeScript",
+      "version": "5.9.3",
+      "source": "package.json (devDependencies)"
+    },
+    {
+      "name": "Playwright",
+      "version": "1.65.0",
+      "source": "package.json (devDependencies)"
+    },
+    {
+      "name": "happy-dom",
+      "version": "15.11.7",
+      "source": "package.json (devDependencies)"
+    },
+    {
+      "name": "node:test",
+      "version": "nativo (Node >= 22)",
+      "source": "scripts de package.json"
+    }
+  ],
+  "package_manager": "npm (workspaces)",
+  "entry_points": [
+    {
+      "path": "packages/core/src/index.ts",
+      "type": "library_entry"
+    },
+    {
+      "path": "packages/dom/src/index.ts",
+      "type": "library_entry"
+    },
+    {
+      "path": "packages/component/src/index.ts",
+      "type": "library_entry"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "type": "library_entry"
+    },
+    {
+      "path": "packages/transport/src/index.ts",
+      "type": "library_entry"
+    },
+    {
+      "path": "packages/dev/bin/dxdev.mjs",
+      "type": "cli_entry"
+    },
+    {
+      "path": "scripts/build.mjs",
+      "type": "build_entry"
+    },
+    {
+      "path": "docs/build.mjs",
+      "type": "docs_entry"
+    },
+    {
+      "path": "examples/cloud-shell/serve.mjs",
+      "type": "example_server"
+    },
+    {
+      "path": "cdn/dxjs.js",
+      "type": "bundle_artifact"
+    }
+  ],
+  "config_files": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.base.json",
+    "tsconfig.build.json",
+    "dxjs.code-workspace"
+  ],
+  "ci_cd": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/pages.yml",
+    ".github/workflows/release.yml"
+  ],
+  "quality_gates": [
+    {
+      "name": "no-eval",
+      "command": "npm run gate:no-eval",
+      "script": "scripts/no-eval-gate.mjs"
+    },
+    {
+      "name": "jsx-types",
+      "command": "npm run gate:jsx-types",
+      "script": "packages/jsx/test/types/tsconfig.json"
+    },
+    {
+      "name": "tests",
+      "command": "npm test",
+      "script": "node --test sobre .ts nativo"
+    },
+    {
+      "name": "size",
+      "command": "npm run gate:size",
+      "script": "scripts/size.mjs"
+    }
+  ],
+  "database_hints": [],
+  "test_framework": "node:test (nativo) + Playwright (Chromium) + happy-dom",
+  "test_file_count": 131,
+  "modules": [
+    "canvas",
+    "charts",
+    "component",
+    "core",
+    "dev",
+    "devtools",
+    "dom",
+    "edge",
+    "forms",
+    "i18n",
+    "jsx",
+    "k8s",
+    "logs",
+    "openapi",
+    "proto",
+    "query",
+    "seiva",
+    "server",
+    "shell",
+    "soap",
+    "stream",
+    "terminal",
+    "transport",
+    "ui"
+  ],
+  "total_files": 431,
+  "source_lines": {
+    "packages_src": 15342,
+    "packages_test": 12204
+  },
+  "notes": [
+    "Monorepo de biblioteca: sem base de dados, sem Dockerfile, sem .env.",
+    "Única dependência de execução em 24 pacotes: chart.js (em @dxjs/charts).",
+    "Pacotes distribuídos por tarball de GitHub Release, não pelo registry npm.",
+    "ERD, OpenAPI e Data Master retirados do plano por decisão do utilizador em 2026-12-13."
+  ],
+  "organization_suggestion": {
+    "granularity": "module",
+    "rationale": "Cada um dos 24 workspaces @dxjs/* é um domínio próprio, com src/, test/, versão e publicação independentes — a fronteira natural de uma spec.",
+    "signals": [
+      {
+        "type": "top_level_domain_folders",
+        "evidence": [
+          "packages/core/",
+          "packages/dom/",
+          "packages/component/",
+          "packages/transport/",
+          "packages/ui/",
+          "packages/canvas/"
+        ]
+      },
+      {
+        "type": "npm_workspaces",
+        "evidence": [
+          "package.json (workspaces: packages/*)"
+        ]
+      },
+      {
+        "type": "centralised_routing_weak",
+        "evidence": [
+          "packages/component/src/router.ts",
+          "docs/src/pages.ts",
+          "examples/cloud-shell/src/app.ts"
+        ]
+      }
+    ],
+    "features": []
+  }
+}
