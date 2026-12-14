@@ -139,7 +139,14 @@
 
 - [ ] **T-23** — 🔴 **Dar foco ao overlay ao abrir, prendê-lo e devolvê-lo (F148)**
   - Origem: `feedback.ts:53` (`modal`), `overlay.ts` (`drawer`), `command.ts` (`commandPalette`)
-  - Pronto: ao passar `open` a verdadeiro, o foco move-se para o primeiro elemento focável do painel (ou para o painel com `tabindex="-1"`); Tab e Shift+Tab circulam **dentro** do painel; ao fechar, o foco volta ao elemento que o abriu
+  - **Decidido pelo dono a 2026-12-14: o foco vai para o primeiro elemento focável do painel.**
+    A alternativa (painel com `tabindex="-1"`) fica descartada
+  - Pronto: ao passar `open` a verdadeiro, o foco move-se para o **primeiro elemento focável do
+    painel**; Tab e Shift+Tab circulam **dentro** do painel; ao fechar, o foco volta ao elemento
+    que o abriu
+  - Pronto também: **painel sem nenhum elemento focável** — nesse caso, e só nesse, o foco vai
+    para o painel, que recebe `tabindex="-1"`. Sem esta saída o `modal` só de texto continuaria
+    a não fechar com Escape
   - Pronto também: os três comentários deixam de prometer o que não cumprem, ou passam a cumpri-lo
   - Modelo a copiar: a `commandPalette` do `@dxjs/shell`, que já dá foco ao input e por isso **fecha com Escape**
   - Confiança: 🟢 (causa medida ao vivo, não deduzida)
@@ -179,6 +186,11 @@
 - [ ] **TT-19** — 🔴 **F148, o teste que falta:** abrir o `modal` por um botão **fora** dele e disparar o `keydown` de Escape **a partir do `document.activeElement`**, não da raiz. Hoje passa a vermelho. Os seis testes de Escape do pacote (`overlay.test.ts:89`, `command.test.ts:152`, `sheet.test.ts:59`, …) usam `key(root, "Escape")`, que contorna exactamente o passo partido
 - [ ] **TT-21** — 🟡 **F149:** um botão sem classe e um com `dx-sz-md` têm a **mesma** altura medida
 - [ ] **TT-20** — 🔴 **F148, o invariante:** depois de `open` passar a verdadeiro, `root.contains(document.activeElement)` é verdadeiro no `modal`, no `drawer` e na `commandPalette`; depois de fechar, o foco está de volta no elemento que abriu
+- [ ] **TT-22** — 🔴 **F148, a decisão do dono:** depois de abrir, `document.activeElement` é o
+  **primeiro** elemento focável na ordem do documento dentro do painel — não o painel. E num
+  painel **sem** nenhum focável (um `modal` só de texto), o foco é o painel e
+  `panel.tabIndex === -1`. Este é o teste que distingue as duas correcções: passa com a
+  escolhida e falha com a descartada
 
 ## Ordem Sugerida
 
@@ -191,8 +203,9 @@
 7. **T-10, T-21** — `tableList` e os restantes componentes.
 8. **T-22** — fecho e portão.
 
-8.5. **T-23** — foco e Escape nos overlays. **TT-19 e TT-20 antes**, e podem entrar em qualquer
-   altura: não dependem de nada do resto da lista.
+8.5. **T-23** — foco e Escape nos overlays. **TT-19, TT-20 e TT-22 antes**, e podem entrar em
+   qualquer altura: não dependem de nada do resto da lista. A forma da correcção já está
+   decidida (primeiro elemento focável do painel), por isso nada aqui espera por resposta.
 
 **Bloqueios:** T-16 depende de uma resposta do dono (F2). T-21 depende do namespace SVG
 do `@dxjs/dom` (sem ele, nenhum `icon()` desenha). T-22 é o último.
