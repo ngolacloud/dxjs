@@ -7,7 +7,6 @@ import { signal, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { uiLabel, type UiLabelOverrides } from "./labels.ts";
-import { overlayFocus } from "./focus.ts";
 
 // --- Toaster ---------------------------------------------------------------
 export interface Toast {
@@ -109,10 +108,8 @@ export interface DrawerOptions {
 }
 
 /** A slide-in panel over a backdrop. Hidden when `open` is false; Esc and a
- *  backdrop click call `onClose`. Opening moves focus to the first focusable
- *  element inside (the panel itself when there is none), Tab stays inside, and
- *  closing gives focus back to where it was. The `side` and `size` are classes —
- *  no inline styles, so it runs under `style-src 'self'`. */
+ *  backdrop click call `onClose`. The `side` and `size` are classes — no inline
+ *  styles, so it runs under `style-src 'self'`. */
 export function drawer(o: DrawerOptions): TemplateResult {
   const titleId = o.title ? nextId("dx-drawer") : "";
   const onKey = (e: KeyboardEvent): void => {
@@ -129,7 +126,6 @@ export function drawer(o: DrawerOptions): TemplateResult {
       role="dialog"
       aria-modal="true"
       aria-labelledby=${titleId || false}
-      ref=${overlayFocus(o.open)}
     >
       ${o.title
         ? html`<header class="dx-drawer-head"><h2 class="dx-drawer-title" id=${titleId}>${o.title}</h2><button class="dx-drawer-x" type="button" aria-label=${() => uiLabel("close", undefined, o.labels)} @click=${() => o.onClose?.()}>×</button></header>`

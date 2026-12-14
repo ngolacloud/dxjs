@@ -7,7 +7,6 @@ import { html, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { button } from "./controls.ts";
 import { uiLabel, type UiLabelOverrides } from "./labels.ts";
-import { overlayFocus } from "./focus.ts";
 
 // --- Alert -----------------------------------------------------------------
 export interface AlertOptions {
@@ -50,9 +49,7 @@ export interface ModalOptions {
 }
 
 /** A centred modal over a backdrop. Hidden when `open` is false; Esc + backdrop
- *  click call onClose. aria-modal dialog with a labelled title. Opening moves
- *  focus to the first focusable element inside (the panel itself when there is
- *  none), Tab stays inside, and closing gives focus back to where it was. */
+ *  click call onClose. aria-modal dialog with a labelled title. */
 export function modal(o: ModalOptions): TemplateResult {
   const titleId = o.title ? nextId("dx-modal") : "";
   const onKey = (e: KeyboardEvent): void => {
@@ -66,7 +63,7 @@ export function modal(o: ModalOptions): TemplateResult {
     }}
     @keydown=${onKey}
   >
-    <div class="dx-modal" role="dialog" aria-modal="true" aria-labelledby=${titleId || false} ref=${overlayFocus(o.open)}>
+    <div class="dx-modal" role="dialog" aria-modal="true" aria-labelledby=${titleId || false}>
       ${o.title ? html`<div class="dx-modal-head"><h2 class="dx-modal-title" id=${titleId}>${o.title}</h2><button class="dx-modal-x" aria-label=${() => uiLabel("close", undefined, o.labels)} @click=${() => o.onClose?.()}>×</button></div>` : ""}
       <div class="dx-modal-body">${() => read(o.body)}</div>
       ${o.footer ? html`<div class="dx-modal-foot">${() => read(o.footer!)}</div>` : ""}

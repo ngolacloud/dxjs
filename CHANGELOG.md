@@ -21,6 +21,27 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`appShell` has a second shape: a full-width header.** `header: "full-width"`
+  lifts the top bar out of `.dx-main` and makes it a child of the grid, so it
+  spans every column and carries the brand, with the navigation pane beneath it.
+  This is the shape a console wants when the bar holds product-wide state — a
+  liveness indicator, an environment selector — because that state is not about
+  the navigation and should not look as if it were.
+
+  `"sidebar"` stays the default and renders exactly as before, so no existing
+  caller changes. Two new slots come with it, and both work in either shape:
+  `headerActions` puts content at the right end of the bar, between `search` and
+  `user`; `aside` adds a details pane down the right-hand side, which becomes a
+  third grid column when given and moves under the content below ~860px.
+
+  The shell's measurements are now variables — `--dx-side-w` (232px),
+  `--dx-aside-w` (320px) and `--dx-top-h` (52px) — so a product can hold its own
+  numbers without a second stylesheet.
+
+  This closes the last of the three reasons the Delonix UI console built its own
+  shell by hand; the other two were the `search`/`topbar` fix and grouped
+  navigation, both below.
+
 - **`appShell` navigation can be grouped.** `nav` took a flat `NavItem[]`, so a
   console with more than a handful of screens had one undifferentiated column of
   buttons and no way to say which belonged together. `ui.css` had styled

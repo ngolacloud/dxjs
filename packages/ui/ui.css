@@ -66,6 +66,12 @@
      Separate from --dx-side so the terminal stays dark. Flips with the theme
      because it resolves to panel/ink tokens. ----------------------------- */
   --dx-nav-bg: var(--dx-panel);
+  /* The shell's measurements, as variables so a product can hold its own
+     numbers without a second stylesheet: ADR-sized headers and panes differ
+     between consoles and the layout does not. */
+  --dx-side-w: 232px;
+  --dx-aside-w: 320px;
+  --dx-top-h: 52px;
   --dx-nav-ink: var(--dx-ink-2);
   --dx-nav-ink-dim: var(--dx-mut);
   --dx-nav-ink-strong: var(--dx-ink);
@@ -234,7 +240,24 @@
 body { margin: 0; background: var(--dx-bg); color: var(--dx-ink); font: var(--dx-text-md)/var(--dx-leading-normal) var(--dx-font); -webkit-font-smoothing: antialiased; }
 
 /* --- App shell --------------------------------------------------------- */
-.dx-shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.dx-shell { display: grid; grid-template-columns: var(--dx-side-w) minmax(0, 1fr); min-height: 100vh; }
+.dx-shell.has-aside { grid-template-columns: var(--dx-side-w) minmax(0, 1fr) var(--dx-aside-w); }
+/* The full-width header shape: the bar is a child of the grid and spans every
+   column, with the navigation pane beneath it. The sidebar shape above keeps
+   the bar inside `.dx-main`, so neither selector reaches into the other. */
+.dx-shell.is-header-full {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "top top" "side main";
+}
+.dx-shell.is-header-full.has-aside { grid-template-areas: "top top top" "side main aside"; }
+.dx-shell.is-header-full > .dx-top { grid-area: top; }
+.dx-shell.is-header-full > .dx-side { grid-area: side; }
+.dx-shell.is-header-full > .dx-content { grid-area: main; overflow: auto; }
+.dx-shell.is-header-full > .dx-aside { grid-area: aside; }
+/* In this shape the brand sits in the bar, so it loses the pane's bottom gap
+   and takes the bar's own rhythm. */
+.dx-shell.is-header-full .dx-brand { padding: 0 var(--dx-space-2) 0 0; font-size: var(--dx-text-lg); }
+.dx-aside { background: var(--dx-panel); border-left: 1px solid var(--dx-line); padding: var(--dx-space-5); overflow: auto; min-width: 0; }
 .dx-side { background: var(--dx-nav-bg); color: var(--dx-nav-ink); display: flex; flex-direction: column; padding: var(--dx-space-4) var(--dx-space-3); gap: var(--dx-space-1); border-right: 1px solid var(--dx-nav-line); }
 .dx-brand { font-size: var(--dx-text-xl); font-weight: 700; color: var(--dx-nav-ink-strong); letter-spacing: -.02em; padding: 6px 8px 16px; display: flex; align-items: center; gap: 9px; }
 .dx-nav { display: flex; flex-direction: column; gap: 2px; }
@@ -256,7 +279,7 @@ body { margin: 0; background: var(--dx-bg); color: var(--dx-ink); font: var(--dx
 .dx-nav-fold > summary.dx-nav-group:focus-visible { outline: 2px solid var(--dx-ring); outline-offset: 1px; }
 
 .dx-main { display: flex; flex-direction: column; min-width: 0; }
-.dx-top { display: flex; align-items: center; gap: var(--dx-space-4); padding: 10px var(--dx-space-6); background: var(--dx-panel); border-bottom: 1px solid var(--dx-line); min-height: 52px; }
+.dx-top { display: flex; align-items: center; gap: var(--dx-space-4); padding: 10px var(--dx-space-6); background: var(--dx-panel); border-bottom: 1px solid var(--dx-line); min-height: var(--dx-top-h); }
 .dx-search { flex: 1; max-width: 560px; }
 .dx-search input { width: 100%; height: var(--dx-ctl-h-md); padding: var(--dx-ctl-pad-md); border: 1px solid var(--dx-line); border-radius: var(--dx-radius); font: inherit; font-size: var(--dx-text-md); background: var(--dx-panel-2); color: inherit; }
 .dx-search input:focus-visible { outline: 2px solid var(--dx-ring); outline-offset: 1px; border-color: var(--dx-accent); background: var(--dx-panel); }
@@ -846,7 +869,16 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-burger { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--dx-line); border-radius: var(--dx-radius); background: var(--dx-panel); color: var(--dx-ink); font-size: 17px; line-height: 1; cursor: pointer; flex: none; }
 .dx-nav-backdrop { display: none; }
 @media (max-width: 860px) {
-  .dx-shell { grid-template-columns: 1fr; }
+  .dx-shell, .dx-shell.has-aside { grid-template-columns: minmax(0, 1fr); }
+  /* Both shapes collapse to one column; in the full-width shape the bar still
+     spans it, and the details pane moves below the content instead of beside
+     it — a 320px column on a phone is not a pane, it is a squeeze. */
+  .dx-shell.is-header-full,
+  .dx-shell.is-header-full.has-aside {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "top" "main" "aside";
+  }
+  .dx-aside { border-left: 0; border-top: 1px solid var(--dx-line); }
   .dx-side { position: fixed; top: 0; left: 0; bottom: 0; width: 248px; z-index: 70; transform: translateX(-100%); transition: transform .2s ease; overflow-y: auto; }
   .dx-shell.is-nav-open .dx-side { transform: translateX(0); box-shadow: var(--dx-shadow-lg); }
   .dx-nav-backdrop { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; }
