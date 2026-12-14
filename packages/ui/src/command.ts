@@ -1,7 +1,8 @@
 // @dxjs/ui/command — a ⌘K command palette: a modal search-and-run overlay. Type
 // to filter commands by label/keywords; results stay grouped under headings;
 // ArrowUp/Down move the active command across every group, Enter runs it, Escape
-// (or a backdrop click) closes. Class-only and CSP-safe — no inline styles or
+// (or a backdrop click) closes. Opening puts focus in the search box, Tab stays
+// inside, and closing gives focus back to where it was. Class-only and CSP-safe — no inline styles or
 // handlers, no eval. role=dialog over a backdrop; the results are a role=listbox
 // of role=option rows with aria-selected tracking the active one.
 
@@ -10,6 +11,7 @@ import { html, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe } from "./base.ts";
 import { icon, type IconName } from "./icons.ts";
 import { uiLabel, type UiLabelOverrides } from "./labels.ts";
+import { overlayFocus } from "./focus.ts";
 
 /** One runnable command in the palette. */
 export interface CommandItem {
@@ -157,7 +159,7 @@ export function commandPalette(o: CommandPaletteOptions): TemplateResult {
     @keydown=${onKey}
   >
     <div class="dx-cmd-backdrop" @click=${() => close()}></div>
-    <div class="dx-cmd" role="dialog" aria-modal="true" aria-label=${() => uiLabel("commandPaletteLabel", undefined, o.labels)}>
+    <div class="dx-cmd" role="dialog" aria-modal="true" aria-label=${() => uiLabel("commandPaletteLabel", undefined, o.labels)} ref=${overlayFocus(o.open)}>
       <div class="dx-cmd-search">
         ${icon("search", { class: "dx-cmd-search-ico", size: 18 })}
         <input

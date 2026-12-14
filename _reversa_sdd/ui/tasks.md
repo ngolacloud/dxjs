@@ -137,7 +137,7 @@
   - Confiança: 🟢
   - 🟡 **Considerar extrair `appshell.ts` e `datatable.ts`**, deixando o `index.ts` como fachada pura
 
-- [ ] **T-23** — 🔴 **Dar foco ao overlay ao abrir, prendê-lo e devolvê-lo (F148)**
+- [x] **T-23** — 🔴 **Dar foco ao overlay ao abrir, prendê-lo e devolvê-lo (F148)**
   - Origem: `feedback.ts:53` (`modal`), `overlay.ts` (`drawer`), `command.ts` (`commandPalette`)
   - **Decidido pelo dono a 2026-12-14: o foco vai para o primeiro elemento focável do painel.**
     A alternativa (painel com `tabindex="-1"`) fica descartada
@@ -151,6 +151,16 @@
   - Modelo a copiar: a `commandPalette` do `@dxjs/shell`, que já dá foco ao input e por isso **fecha com Escape**
   - Confiança: 🟢 (causa medida ao vivo, não deduzida)
   - **Fazer TT-19 e TT-20 ANTES**: os testes actuais não separam o defeito
+  - **Feito (2026-12-14):** `packages/ui/src/focus.ts` (`overlayFocus`), ligado ao `modal`, ao
+    `drawer` e à `commandPalette`; testes em `packages/ui/test/overlay-focus.test.ts`. Provado
+    por mutantes: sem a correcção falham os 11 testes; com a descartada (foco sempre no painel)
+    falham 3, entre eles o TT-22. Medido num Chromium real, na galeria: foco no «×» (modal,
+    drawer) e na pesquisa (paleta), Tab avança e fica dentro, Escape fecha, e o foco volta ao
+    botão que abriu
+  - **Achado ao medir:** o `ref` corre quando o painel ainda pertence ao documento inerte do
+    `<template>` (o `activeElement` dele é sempre `null`); guardar o `document` nesse momento
+    prendia o Tab no primeiro elemento e não devolvia o foco. O happy-dom não adopta nós entre
+    documentos, por isso só o browser o mostrou; o teste de regressão simula essa troca
 
 - [ ] **T-24** — 🟡 **Reconciliar a escala de controlos (F149)**
   - Origem: `ui.css` (`:root`, `.dx-sz-md`, `--dx-ctl-h-sm`)
@@ -183,10 +193,10 @@
 - [ ] **TT-16** — Selecção: `dataTable` só a página, `tableList` todas (R7)
 - [ ] **TT-17** — Nenhum `style=` inline em todo o `src`, salvo o CSSOM do `virtualList` (RF-01)
 - [ ] **TT-18** — `icon()` desenha (regressão do namespace SVG, `5a9b725`)
-- [ ] **TT-19** — 🔴 **F148, o teste que falta:** abrir o `modal` por um botão **fora** dele e disparar o `keydown` de Escape **a partir do `document.activeElement`**, não da raiz. Hoje passa a vermelho. Os seis testes de Escape do pacote (`overlay.test.ts:89`, `command.test.ts:152`, `sheet.test.ts:59`, …) usam `key(root, "Escape")`, que contorna exactamente o passo partido
+- [x] **TT-19** — 🔴 **F148, o teste que falta:** abrir o `modal` por um botão **fora** dele e disparar o `keydown` de Escape **a partir do `document.activeElement`**, não da raiz. Hoje passa a vermelho. Os seis testes de Escape do pacote (`overlay.test.ts:89`, `command.test.ts:152`, `sheet.test.ts:59`, …) usam `key(root, "Escape")`, que contorna exactamente o passo partido
 - [ ] **TT-21** — 🟡 **F149:** um botão sem classe e um com `dx-sz-md` têm a **mesma** altura medida
-- [ ] **TT-20** — 🔴 **F148, o invariante:** depois de `open` passar a verdadeiro, `root.contains(document.activeElement)` é verdadeiro no `modal`, no `drawer` e na `commandPalette`; depois de fechar, o foco está de volta no elemento que abriu
-- [ ] **TT-22** — 🔴 **F148, a decisão do dono:** depois de abrir, `document.activeElement` é o
+- [x] **TT-20** — 🔴 **F148, o invariante:** depois de `open` passar a verdadeiro, `root.contains(document.activeElement)` é verdadeiro no `modal`, no `drawer` e na `commandPalette`; depois de fechar, o foco está de volta no elemento que abriu
+- [x] **TT-22** — 🔴 **F148, a decisão do dono:** depois de abrir, `document.activeElement` é o
   **primeiro** elemento focável na ordem do documento dentro do painel — não o painel. E num
   painel **sem** nenhum focável (um `modal` só de texto), o foco é o painel e
   `panel.tabIndex === -1`. Este é o teste que distingue as duas correcções: passa com a
