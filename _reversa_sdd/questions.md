@@ -252,19 +252,21 @@ conjunto de feriados oficiais de Angola é informação externa.
 ## Adenda do Visor (2026-12-14, depois da revisão)
 
 O Visor correu as aplicações de prova num browser real. Produziu **um achado novo** e **quatro
-hipóteses refutadas**. Só uma coisa daí precisa da sua atenção, e **não é uma pergunta**:
+hipóteses refutadas**. A decisão que daqui saía já foi tomada:
 
 > **F148 — o Escape não fecha o modal, o drawer nem a paleta de comandos do `@dxjs/ui`.**
 > Medido em Chromium 158: o clique no fundo fecha, o Escape não. A causa está isolada — o foco
 > nunca entra no overlay, por isso o `keydown` nasce fora da raiz que o ouve. Com o foco
 > forçado para dentro, o Escape passa a fechar. Um utilizador de teclado fica preso.
 >
-> **A única decisão sua:** ao abrir, o foco deve ir para o **primeiro elemento focável** do
-> painel, ou para o **painel inteiro** com `tabindex="-1"`? As duas corrigem o defeito; a
-> primeira é mais útil em formulários, a segunda não rouba o cursor a quem só quer ler.
+> **DECIDIDO a 2026-12-14:** o foco vai para o **primeiro elemento focável do painel**. A
+> alternativa — painel inteiro com `tabindex="-1"` — fica descartada. Única ressalva, que a
+> decisão não cobria: num painel **sem** nenhum elemento focável o foco tem de ir para o
+> painel, senão um `modal` só de texto continua a não fechar com Escape. Registado como
+> excepção em T-23 e coberto pelo TT-22.
 >
 > Detalhe em [`ui/requirements.md`](ui/requirements.md#f148); correcção e testes em
-> [`ui/tasks.md`](ui/tasks.md) (T-23, TT-19, TT-20).
+> [`ui/tasks.md`](ui/tasks.md) (T-23, TT-19, TT-20, TT-22).
 
 ### Lacunas de interface levantadas 🔴
 
