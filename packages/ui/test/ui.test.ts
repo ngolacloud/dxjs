@@ -117,6 +117,148 @@ test("appShell groups nav items, keeps bare items alongside, and preserves the c
   assert.equal(sections[0]!.getAttribute("aria-label"), "Compute");
 });
 
+test("the full-width header puts the brand in the bar, over the nav pane", () => {
+  const host = body();
+  render(
+    appShell({
+      brand: "Delonix UI",
+      header: "full-width",
+      nav: [{ label: "Cluster", active: true }, { label: "Ambientes" }],
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  const shell = host.querySelector(".dx-shell")!;
+  assert.ok(shell.classList.contains("is-header-full"));
+
+  // The bar is a CHILD OF THE SHELL, not of `.dx-main`: that is the whole
+  // difference, because only a child of the grid can span its columns. Asserted
+  // through the tree rather than with `:scope >`, which this DOM does not
+  // implement — and the parent is the stronger claim anyway.
+  const bar = host.querySelector(".dx-top")!;
+  // `assert.ok(a === b)` and not `assert.equal(a, b)`: on failure the latter
+  // builds a diff of two whole DOM trees, which exhausts the heap and kills the
+  // process with no message at all. Measured — it is what made the first run of
+  // this very check die three times before the cause was found.
+  assert.ok(bar.parentElement === shell, "the top bar is not a direct child of the shell");
+  assert.equal(host.querySelectorAll(".dx-main").length, 0);
+  // The grid's four areas are all direct children, in reading order.
+  assert.deepEqual(
+    [...shell.children].map((e) => e.className.split(" ")[0]),
+    ["dx-nav-backdrop", "dx-top", "dx-side", "dx-content"],
+  );
+
+  // The brand is inside the bar and NOT inside the navigation pane.
+  assert.equal(bar!.querySelector(".dx-brand")!.textContent, "Delonix UI");
+  assert.equal(host.querySelector(".dx-side .dx-brand"), null);
+
+  // The pane still holds the navigation, and the content is still rendered.
+  assert.equal(host.querySelectorAll(".dx-side .dx-nav-item").length, 2);
+  assert.equal(host.querySelector(".dx-content")!.textContent, "c");
+
+  // The order inside the bar is burger, brand, then everything else — a brand
+  // after the search would read as a page title.
+  const inBar = [...bar!.children].map((e) => e.className.split(" ")[0]);
+  assert.deepEqual(inBar.slice(0, 2), ["dx-burger", "dx-brand"]);
+});
+
+test("the sidebar header is the default and keeps the brand in the pane", () => {
+  const host = body();
+  render(
+    appShell({ brand: "B", nav: [{ label: "One" }], content: html`<p>c</p>` }),
+    host,
+  );
+  const shell = host.querySelector(".dx-shell")!;
+  assert.equal(shell.classList.contains("is-header-full"), false);
+  assert.equal(host.querySelector(".dx-side > .dx-brand")!.textContent, "B");
+  // And the bar stays inside `.dx-main`, which is what every caller written
+  // before the variant depends on.
+  assert.equal(host.querySelector(".dx-top")!.parentElement!.className, "dx-main");
+  assert.ok(host.querySelector(".dx-main > .dx-top"));
+});
+
+test("headerActions render between the search and the user, in both shapes", () => {
+  for (const header of ["sidebar", "full-width"] as const) {
+    const host = body();
+    render(
+      appShell({
+        brand: "B",
+        header,
+        nav: [{ label: "One" }],
+        search: { placeholder: "Procurar" },
+        headerActions: html`<button class="help">?</button>`,
+        user: { name: "Walter", initials: "WA" },
+        content: html`<p>c</p>`,
+      }),
+      host,
+    );
+    const bar = host.querySelector(".dx-top")!;
+    const order = [...bar.children].map((e) => e.className.split(" ")[0]);
+    const search = order.indexOf("dx-search");
+    const help = order.indexOf("help");
+    const user = order.indexOf("dx-user");
+    assert.ok(search < help, `${header}: actions before the search`);
+    assert.ok(help < user, `${header}: actions after the user`);
+  }
+});
+
+test("an aside becomes a third column, and is absent when not asked for", () => {
+  const withPane = body();
+  render(
+    appShell({
+      brand: "B",
+      header: "full-width",
+      nav: [{ label: "One" }],
+      content: html`<p>c</p>`,
+      aside: html`<p class="detail">d</p>`,
+    }),
+    withPane,
+  );
+  const shell = withPane.querySelector(".dx-shell")!;
+  assert.ok(shell.classList.contains("has-aside"));
+  const pane = withPane.querySelector(".dx-aside")!;
+  assert.ok(pane.parentElement === shell, "the pane is not a column of the grid");
+  assert.equal(pane.querySelector(".detail")!.textContent, "d");
+
+  const without = body();
+  render(
+    appShell({ brand: "B", header: "full-width", nav: [{ label: "One" }], content: html`<p>c</p>` }),
+    without,
+  );
+  assert.equal(without.querySelector(".dx-shell")!.classList.contains("has-aside"), false);
+  assert.equal(without.querySelector(".dx-aside"), null);
+});
+
+test("the full-width shape still groups the nav and still opens the drawer", () => {
+  const host = body();
+  render(
+    appShell({
+      brand: "B",
+      header: "full-width",
+      nav: [{ label: "Overview" }, { label: "Govern", items: [{ label: "Audit" }] }],
+      content: html`<p>c</p>`,
+    }),
+    host,
+  );
+  const shell = host.querySelector(".dx-shell")!;
+  // First: this really is the other shape. Without this line the whole test
+  // passes against a shell that ignores `header` entirely — it was written
+  // that way, measured against the previous source, and then fixed.
+  assert.ok(host.querySelector(".dx-top")!.parentElement === shell);
+
+  // The group rendering is shared, not re-implemented per shape.
+  assert.equal(host.querySelector(".dx-nav-section")!.getAttribute("aria-label"), "Govern");
+
+  const burger = host.querySelector(".dx-burger") as HTMLButtonElement;
+  assert.equal(burger.getAttribute("aria-expanded"), "false");
+  burger.click();
+  assert.ok(shell.classList.contains("is-nav-open"));
+  assert.equal(burger.getAttribute("aria-expanded"), "true");
+  // Selecting an item closes it again, as in the sidebar shape.
+  (host.querySelector(".dx-nav-item") as HTMLButtonElement).click();
+  assert.equal(shell.classList.contains("is-nav-open"), false);
+});
+
 test("a flat nav renders no group at all", () => {
   const host = body();
   render(

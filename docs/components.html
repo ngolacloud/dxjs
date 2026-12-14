@@ -256,7 +256,7 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; }
         <a class="ccard" href="#/progress"><span class="cn">progress</span><p>Determinate bar plus a thin CSP-safe usage meter.</p></a>
         <a class="ccard" href="#/dataTable"><span class="cn">dataTable</span><p>Sortable, searchable, paginated, exportable keyed rows.</p></a>
         <a class="ccard" href="#/radio"><span class="cn">radio</span><p>A single-choice radio group, reactive and keyboard-wired.</p></a>
-        <a class="ccard" href="#/appShell"><span class="cn">appShell</span><p>Dashboard shell: sidebar nav, top bar and a responsive drawer.</p></a>
+        <a class="ccard" href="#/appShell"><span class="cn">appShell</span><p>Dashboard shell: two header shapes, grouped nav, details pane, responsive drawer.</p></a>
         <a class="ccard" href="#/statCard"><span class="cn">statCard</span><p>A KPI tile and a responsive grid of them.</p></a>
         <a class="ccard" href="#/skeleton"><span class="cn">skeleton</span><p>Shimmering line, block and circle loading placeholders.</p></a>
         <a class="ccard" href="#/spinner"><span class="cn">spinner</span><p>A tiny CSS-only busy indicator with an accessible name.</p></a>
@@ -1030,7 +1030,7 @@ radioGroup({
     <section class="doc" data-route="appShell">
       <p class="eyebrow">Structure</p>
       <h2>appShell</h2>
-      <p class="sub">A dashboard shell: a sidebar nav, a top bar (custom content, search, or both, plus the user) and a content region. Navigation items can be flat or gathered into labelled groups, and a group can fold. Below ~860px the sidebar becomes a slide-in drawer toggled by the hamburger — a signal drives a class, so it stays CSP-safe.</p>
+      <p class="sub">A dashboard shell: a sidebar nav, a top bar (custom content, search, actions, or all three, plus the user), a content region and an optional details pane. Navigation items can be flat or gathered into labelled groups, and a group can fold. Two shapes: the brand sits at the top of the sidebar, or — with <code>header: "full-width"</code> — in a bar that spans the window with the navigation beneath it. Below ~860px the sidebar becomes a slide-in drawer toggled by the hamburger — a signal drives a class, so it stays CSP-safe.</p>
 
       <div class="preview">
         <div class="preview-head">Preview</div>
@@ -1059,6 +1059,33 @@ radioGroup({
               </header>
               <main class="dx-content"><p style="margin:0">Dashboard content goes here.</p></main>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview">
+        <div class="preview-head">Preview — <code>header: "full-width"</code>, with a details pane</div>
+        <div class="preview-stage block">
+          <div class="dx-shell is-header-full has-aside" style="min-height:0;height:272px;border:1px solid var(--line);border-radius:10px;overflow:hidden">
+            <header class="dx-top">
+              <button class="dx-burger" type="button" aria-label="Toggle navigation">☰</button>
+              <div class="dx-brand">NgolaCloud</div>
+              <span class="dx-pill is-pos">live</span>
+              <div class="dx-search"><input type="search" placeholder="Search…" aria-label="Search" /></div>
+              <button type="button" aria-label="Help">?</button>
+              <div class="dx-user"><span class="dx-avatar">AW</span>Ana W.</div>
+            </header>
+            <aside class="dx-side">
+              <nav class="dx-nav" aria-label="Primary">
+                <button class="dx-nav-item is-active" aria-current="page"><span class="dx-dot" aria-hidden="true"></span>Overview</button>
+                <div class="dx-nav-section" role="group" aria-label="Work">
+                  <div class="dx-nav-group" aria-hidden="true">Work</div>
+                  <button class="dx-nav-item"><span class="dx-dot" aria-hidden="true"></span>Projects</button>
+                </div>
+              </nav>
+            </aside>
+            <main class="dx-content"><p style="margin:0">Content.</p></main>
+            <aside class="dx-aside"><p style="margin:0">Details.</p></aside>
           </div>
         </div>
       </div>
@@ -1097,10 +1124,15 @@ appShell({
             <tr><td><code>user</code></td><td><span class="ty">{ name, initials }</span></td><td>Top-bar user chip with an avatar.</td></tr>
             <tr><td><code>search</code></td><td><span class="ty">{ placeholder?, onInput? }</span></td><td>Top-bar search box.</td></tr>
             <tr><td><code>topbar</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>Custom left content — an environment selector, a connection indicator. Rendered <em>before</em> <code>search</code>, and the two are not alternatives: give both and both appear. Given alone, it takes the search field's place.</td></tr>
+            <tr><td><code>headerActions</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>Custom right content — help, settings, a notification bell. Rendered after <code>search</code> and before <code>user</code>, so one icon needs no re-laying-out of the bar.</td></tr>
+            <tr><td><code>header</code></td><td><span class="ty">"sidebar" | "full-width"</span></td><td>Where the brand sits, and so the shape of the shell. <code>"sidebar"</code> (the default) keeps it at the top of the navigation pane. <code>"full-width"</code> moves it into a bar that spans the window, with the pane beneath — the shape for a bar that carries product-wide state, which is not about the navigation and should not look as if it were.</td></tr>
             <tr><td><code>content</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>The main region (reactive).</td></tr>
+            <tr><td><code>aside</code></td><td><span class="ty">Maybe&lt;TemplateResult&gt;</span></td><td>A details pane down the right, the same width on every screen. Given, it becomes a third grid column; below ~860px it moves under the content, because a 320px column on a phone is a squeeze and not a pane.</td></tr>
           </tbody>
         </table>
       </div>
+
+      <p class="sub">The shell's measurements are CSS variables, so a product can hold its own numbers without a second stylesheet: <code>--dx-side-w</code> (232px), <code>--dx-aside-w</code> (320px) and <code>--dx-top-h</code> (52px). Set them on <code>:root</code> or on the shell itself.</p>
     </section>
 
     <!-- ============================ STATCARD ========================== -->

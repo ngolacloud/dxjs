@@ -93,7 +93,7 @@ console.log("copied @dxjs/ui ui.css → e2e/csp/dash.css");
 copyFileSync(join(ROOT, "packages/charts/charts.css"), join(ROOT, "e2e/csp/chart.css"));
 console.log("copied @dxjs/charts charts.css → e2e/csp/chart.css");
 
-for (const name of ["app", "canvas.app", "live.app", "dash.app", "chart.app"]) {
+for (const name of ["app", "canvas.app", "live.app", "dash.app", "shell.app", "chart.app"]) {
   await build({
     ...common,
     entryPoints: [join(ROOT, `e2e/csp/${name}.ts`)],
