@@ -29,3 +29,6 @@ e2e/hmr/.work/
 
 # cloud-shell example build artifact
 examples/cloud-shell/dist/
+
+# Reversa — customizações pessoais (o próprio ficheiro pede para não ser commitado)
+.reversa/config.user.toml
