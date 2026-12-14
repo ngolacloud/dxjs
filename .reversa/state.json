@@ -5,19 +5,264 @@
   "chat_language": "pt-pt",
   "doc_language": "Português",
   "answer_mode": "chat",
-  "doc_level": "completo",
+  "doc_level": "detalhado",
   "output_folder": "_reversa_sdd",
   "forward_folder": "_reversa_forward",
-  "phase": null,
-  "completed": [],
-  "pending": [
+  "phase": "concluido",
+  "completed": [
     "reconhecimento",
     "escavacao",
     "interpretacao",
     "geracao",
-    "revisao"
+    "revisao",
+    "agentes_independentes"
   ],
-  "checkpoints": {},
+  "pending": [],
+  "checkpoints": {
+    "scout": {
+      "completed_at": "2026-12-13T21:46:12Z",
+      "files": [
+        "_reversa_sdd/inventory.md",
+        "_reversa_sdd/dependencies.md",
+        ".reversa/context/surface.json"
+      ],
+      "modules_found": [
+        "canvas",
+        "charts",
+        "component",
+        "core",
+        "dev",
+        "devtools",
+        "dom",
+        "edge",
+        "forms",
+        "i18n",
+        "jsx",
+        "k8s",
+        "logs",
+        "openapi",
+        "proto",
+        "query",
+        "seiva",
+        "server",
+        "shell",
+        "soap",
+        "stream",
+        "terminal",
+        "transport",
+        "ui"
+      ],
+      "organization_suggestion": "module"
+    },
+    "archaeologist": {
+      "modules_analyzed": [
+        "ui",
+        "transport",
+        "core",
+        "dom",
+        "component",
+        "server",
+        "dev",
+        "stream",
+        "edge",
+        "canvas",
+        "shell",
+        "soap",
+        "openapi",
+        "charts",
+        "jsx",
+        "seiva",
+        "query",
+        "devtools",
+        "proto",
+        "terminal",
+        "k8s",
+        "forms",
+        "logs",
+        "i18n"
+      ],
+      "modules_pending": [],
+      "last_module_at": "2026-12-13T23:05:00Z",
+      "files": [
+        "_reversa_sdd/code-analysis.md",
+        "_reversa_sdd/data-dictionary.md",
+        "_reversa_sdd/flowcharts/ui.md",
+        "_reversa_sdd/flowcharts/ui-dataTable.md",
+        "_reversa_sdd/flowcharts/ui-virtualList.md",
+        "_reversa_sdd/flowcharts/ui-exportTable.md",
+        "_reversa_sdd/flowcharts/ui-uiLabel.md",
+        "_reversa_sdd/flowcharts/ui-holidaysFor.md",
+        "_reversa_sdd/ui/legacy-mapping.md",
+        ".reversa/context/modules.json",
+        "_reversa_sdd/flowcharts/core.md",
+        "_reversa_sdd/flowcharts/core-updateIfNecessary.md",
+        "_reversa_sdd/flowcharts/core-flush.md",
+        "_reversa_sdd/flowcharts/dom.md",
+        "_reversa_sdd/flowcharts/dom-bindAttr.md",
+        "_reversa_sdd/flowcharts/dom-list.md",
+        "_reversa_sdd/flowcharts/component.md",
+        "_reversa_sdd/flowcharts/component-resolve.md",
+        "_reversa_sdd/flowcharts/component-mountLevel.md",
+        "_reversa_sdd/core/legacy-mapping.md",
+        "_reversa_sdd/dom/legacy-mapping.md",
+        "_reversa_sdd/component/legacy-mapping.md",
+        "_reversa_sdd/flowcharts/transport.md",
+        "_reversa_sdd/flowcharts/transport-request.md",
+        "_reversa_sdd/flowcharts/transport-sse.md",
+        "_reversa_sdd/flowcharts/transport-resource.md",
+        "_reversa_sdd/transport/legacy-mapping.md"
+      ],
+      "updated_at": "2026-12-14T00:16:42Z",
+      "artifacts_last_module": [
+        "_reversa_sdd/code-analysis.md (capítulo 6)",
+        "_reversa_sdd/data-dictionary.md (secção 6)",
+        "_reversa_sdd/flowcharts/server.md",
+        "_reversa_sdd/flowcharts/server-renderToString.md",
+        "_reversa_sdd/flowcharts/server-streamChild.md",
+        "_reversa_sdd/flowcharts/server-ooo.md",
+        "_reversa_sdd/flowcharts/server-hydrate.md",
+        "_reversa_sdd/server/legacy-mapping.md"
+      ],
+      "totals": {
+        "rules": 285,
+        "findings": 146,
+        "algorithms": 109,
+        "functions": 197,
+        "entities": 123,
+        "modules_done": 24
+      },
+      "last_module": "i18n",
+      "completed_at": "2026-12-14T00:20:00Z"
+    },
+    "detective": {
+      "completed_at": "2026-12-14T01:05:00Z",
+      "status": "concluído",
+      "files": [
+        "_reversa_sdd/domain.md",
+        "_reversa_sdd/state-machines.md",
+        "_reversa_sdd/permissions.md",
+        "_reversa_sdd/adrs/README.md",
+        ".reversa/chronicle.md",
+        "_reversa_sdd/adrs/0002-reactividade-push-pull-com-coloracao.md",
+        "_reversa_sdd/adrs/0003-templates-sem-eval.md",
+        "_reversa_sdd/adrs/0004-escape-por-omissao-e-lista-branca-de-esquemas.md",
+        "_reversa_sdd/adrs/0005-orcamento-de-tamanho-como-portao.md",
+        "_reversa_sdd/adrs/0006-typescript-corrido-nativamente-pelo-node.md",
+        "_reversa_sdd/adrs/0007-distribuicao-por-github-release.md",
+        "_reversa_sdd/adrs/0008-cada-linha-com-chave-tem-raiz-propria.md",
+        "_reversa_sdd/adrs/0009-eventos-e-refs-sao-exclusivos-do-cliente.md",
+        "_reversa_sdd/adrs/0010-hidratacao-de-grao-fino-por-marcadores.md",
+        "_reversa_sdd/adrs/0011-resiliencia-do-streaming-por-fronteira.md",
+        "_reversa_sdd/adrs/0012-auditoria-de-seguranca-como-teste-de-regressao.md",
+        "_reversa_sdd/adrs/0013-monorepo-com-ordem-de-build-topologica.md",
+        "_reversa_sdd/adrs/0014-contraste-medido-por-teste.md",
+        "_reversa_sdd/adrs/0015-composicao-em-vez-de-exclusao-nas-fatias-do-appshell.md",
+        "_reversa_sdd/adrs/0016-templates-aninhados-herdam-o-namespace-svg.md"
+      ],
+      "totals": {
+        "adrs": 16,
+        "adrs_retroactivos": 15,
+        "state_machines": 9,
+        "principios_transversais": 12,
+        "regras_implicitas": 10,
+        "lacunas": 11
+      },
+      "notas": "Sem RBAC/ACL no produto: permissions.md documenta a matriz de capacidades por actor, com portão de CI por trás de cada recusa. ERD cortado a pedido do utilizador."
+    },
+    "architect": {
+      "completed_at": "2026-12-14T01:35:00Z",
+      "status": "concluído",
+      "files": [
+        "_reversa_sdd/architecture.md",
+        "_reversa_sdd/c4-context.md",
+        "_reversa_sdd/c4-containers.md",
+        "_reversa_sdd/c4-components.md",
+        "_reversa_sdd/integrations.md",
+        "_reversa_sdd/deployment.md",
+        "_reversa_sdd/traceability/spec-impact-matrix.md"
+      ],
+      "totals": {
+        "containers": 4,
+        "componentes_detalhados": 4,
+        "protocolos": 8,
+        "servicos_externos": 5,
+        "dividas_tecnicas": 17,
+        "riscos": 5
+      },
+      "notas": "ERD cortado a pedido do utilizador (não há base de dados). deployment.md documenta o pipeline de CI/release porque não há Dockerfile, compose nem config de nuvem."
+    },
+    "writer": {
+      "completed_at": "2026-12-14T01:24:35Z",
+      "units": 24,
+      "files": 88,
+      "granularity": "module",
+      "globals": [
+        "user-stories/ (6 fluxos + README)",
+        "traceability/code-spec-matrix.md"
+      ],
+      "cortados": [
+        "openapi/<api>.yaml (pedido do dono)"
+      ]
+    },
+    "reviewer": {
+      "completed_at": "2026-12-14T01:29:15Z",
+      "specs_revistas": 24,
+      "globais_revistos": 13,
+      "cross_review": "não (Codex indisponível)",
+      "reclassificacoes": 6,
+      "achados_novos": [
+        "F147"
+      ],
+      "perguntas": 39,
+      "respondidas": 0,
+      "confianca_geral": "76%"
+    },
+    "visor": {
+      "completed_at": "2026-12-14T01:56:06Z",
+      "fonte": "3 apps de prova compiladas e corridas em Chromium 158 (Playwright)",
+      "capturas": 48,
+      "units_com_telas": [
+        "ui",
+        "shell",
+        "transport",
+        "terminal",
+        "charts",
+        "k8s",
+        "logs"
+      ],
+      "artefactos": [
+        "<unit>/screens.md (7)",
+        "ui/inventory.md",
+        "ui/flow.md"
+      ],
+      "achados_novos": [
+        "F148"
+      ],
+      "hipoteses_refutadas": 4,
+      "ficheiros_do_projecto_alterados": 0
+    },
+    "design_system": {
+      "completed_at": "2026-12-14T01:56:06Z",
+      "fonte": "packages/ui/ui.css (2537 linhas, 87 tokens) + medição em browser",
+      "artefactos": [
+        "design-system/color-palette.md",
+        "design-system/typography.md",
+        "design-system/spacing.md",
+        "design-system/tokens.md",
+        "design-system/design-system.md"
+      ],
+      "achados_novos": [
+        "F149",
+        "F150"
+      ],
+      "hipoteses_refutadas": 3
+    },
+    "regression_check": {
+      "completed_at": "2026-12-14T01:56:06Z",
+      "resultado": "silencioso",
+      "razao": "sem _reversa_forward/ e sem _reversa_sdd/addenda/: primeira extracção, nada a reconciliar"
+    }
+  },
   "engines": [
     "claude-code",
     "antigravity"
@@ -301,6 +546,107 @@
     ".reversa/config.user.toml",
     ".reversa/plan.md",
     ".reversa/version",
-    ".reversa/_config/manifest.yaml"
-  ]
+    ".reversa/_config/manifest.yaml",
+    "_reversa_sdd/inventory.md",
+    "_reversa_sdd/dependencies.md",
+    ".reversa/context/surface.json",
+    "_reversa_sdd/soul.md",
+    "_reversa_sdd/code-analysis.md",
+    "_reversa_sdd/data-dictionary.md",
+    "_reversa_sdd/flowcharts/ui.md",
+    "_reversa_sdd/flowcharts/ui-dataTable.md",
+    "_reversa_sdd/flowcharts/ui-virtualList.md",
+    "_reversa_sdd/flowcharts/ui-exportTable.md",
+    "_reversa_sdd/flowcharts/ui-uiLabel.md",
+    "_reversa_sdd/flowcharts/ui-holidaysFor.md",
+    "_reversa_sdd/ui/legacy-mapping.md",
+    ".reversa/context/modules.json",
+    "_reversa_sdd/flowcharts/core.md",
+    "_reversa_sdd/flowcharts/core-updateIfNecessary.md",
+    "_reversa_sdd/flowcharts/core-flush.md",
+    "_reversa_sdd/flowcharts/dom.md",
+    "_reversa_sdd/flowcharts/dom-bindAttr.md",
+    "_reversa_sdd/flowcharts/dom-list.md",
+    "_reversa_sdd/flowcharts/component.md",
+    "_reversa_sdd/flowcharts/component-resolve.md",
+    "_reversa_sdd/flowcharts/component-mountLevel.md",
+    "_reversa_sdd/core/legacy-mapping.md",
+    "_reversa_sdd/dom/legacy-mapping.md",
+    "_reversa_sdd/component/legacy-mapping.md",
+    "_reversa_sdd/flowcharts/transport.md",
+    "_reversa_sdd/flowcharts/transport-request.md",
+    "_reversa_sdd/flowcharts/transport-sse.md",
+    "_reversa_sdd/flowcharts/transport-resource.md",
+    "_reversa_sdd/transport/legacy-mapping.md",
+    "_reversa_sdd/domain.md",
+    "_reversa_sdd/state-machines.md",
+    "_reversa_sdd/permissions.md",
+    "_reversa_sdd/adrs/README.md",
+    ".reversa/chronicle.md",
+    "_reversa_sdd/adrs/0002-reactividade-push-pull-com-coloracao.md",
+    "_reversa_sdd/adrs/0003-templates-sem-eval.md",
+    "_reversa_sdd/adrs/0004-escape-por-omissao-e-lista-branca-de-esquemas.md",
+    "_reversa_sdd/adrs/0005-orcamento-de-tamanho-como-portao.md",
+    "_reversa_sdd/adrs/0006-typescript-corrido-nativamente-pelo-node.md",
+    "_reversa_sdd/adrs/0007-distribuicao-por-github-release.md",
+    "_reversa_sdd/adrs/0008-cada-linha-com-chave-tem-raiz-propria.md",
+    "_reversa_sdd/adrs/0009-eventos-e-refs-sao-exclusivos-do-cliente.md",
+    "_reversa_sdd/adrs/0010-hidratacao-de-grao-fino-por-marcadores.md",
+    "_reversa_sdd/adrs/0011-resiliencia-do-streaming-por-fronteira.md",
+    "_reversa_sdd/adrs/0012-auditoria-de-seguranca-como-teste-de-regressao.md",
+    "_reversa_sdd/adrs/0013-monorepo-com-ordem-de-build-topologica.md",
+    "_reversa_sdd/adrs/0014-contraste-medido-por-teste.md",
+    "_reversa_sdd/adrs/0015-composicao-em-vez-de-exclusao-nas-fatias-do-appshell.md",
+    "_reversa_sdd/adrs/0016-templates-aninhados-herdam-o-namespace-svg.md",
+    "_reversa_sdd/architecture.md",
+    "_reversa_sdd/c4-context.md",
+    "_reversa_sdd/c4-containers.md",
+    "_reversa_sdd/c4-components.md",
+    "_reversa_sdd/integrations.md",
+    "_reversa_sdd/deployment.md",
+    "_reversa_sdd/traceability/spec-impact-matrix.md"
+  ],
+  "redator_progress": {
+    "granularity": "module",
+    "units_total": 24,
+    "units_done": [
+      "core",
+      "dom",
+      "component",
+      "transport",
+      "server",
+      "ui",
+      "dev",
+      "stream",
+      "edge",
+      "canvas",
+      "shell",
+      "soap",
+      "openapi",
+      "charts",
+      "jsx",
+      "seiva",
+      "query",
+      "devtools",
+      "proto",
+      "terminal",
+      "k8s",
+      "forms",
+      "logs",
+      "i18n"
+    ],
+    "files_done": 88,
+    "globals": [
+      "user-stories (6 fluxos + README)",
+      "traceability/code-spec-matrix.md"
+    ]
+  },
+  "totais": {
+    "achados": 150,
+    "criticos": 39,
+    "regras": 285,
+    "units": 24,
+    "capturas": 48,
+    "ficheiros_md": 209
+  }
 }

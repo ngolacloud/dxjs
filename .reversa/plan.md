@@ -8,9 +8,9 @@
 
 ## Fase 1: Reconhecimento 🔍
 
-- [ ] **Scout** — Mapeamento de estrutura de pastas e tecnologias
-- [ ] **Scout** — Análise de dependências e gerenciadores de pacotes
-- [ ] **Scout** — Identificação de entry points, CI/CD e configurações
+- [x] ✅ **Scout** — Mapeamento de estrutura de pastas e tecnologias
+- [x] ✅ **Scout** — Análise de dependências e gerenciadores de pacotes
+- [x] ✅ **Scout** — Identificação de entry points, CI/CD e configurações
 
 ## Decisão de organização das specs 🗂️
 
@@ -22,31 +22,55 @@
 
 ## Fase 2: Escavação 🏗️
 
-> O Reversa preenche esta seção com os módulos reais após o Scout concluir o reconhecimento.
+> Preenchida pelo Scout em 2026-12-13: um item por workspace `@dxjs/*` (24 módulos), por ordem alfabética.
+> Sugestão de ordem de execução por peso: `ui` (6 603 linhas), `transport` (1 277), `server` (858), `dom` (776) primeiro; as folhas pequenas depois.
 
-- [ ] **Arqueólogo** — Análise dos módulos identificados pelo Scout
+- [x] ✅ **Arqueólogo** — Módulo `canvas`
+- [x] ✅ **Arqueólogo** — Módulo `charts`
+- [x] ✅ **Arqueólogo** — Módulo `component`
+- [x] ✅ **Arqueólogo** — Módulo `core`
+- [x] ✅ **Arqueólogo** — Módulo `dev`
+- [x] ✅ **Arqueólogo** — Módulo `devtools`
+- [x] ✅ **Arqueólogo** — Módulo `dom`
+- [x] ✅ **Arqueólogo** — Módulo `edge`
+- [x] ✅ **Arqueólogo** — Módulo `forms`
+- [x] ✅ **Arqueólogo** — Módulo `i18n`
+- [x] ✅ **Arqueólogo** — Módulo `jsx`
+- [x] ✅ **Arqueólogo** — Módulo `k8s`
+- [x] ✅ **Arqueólogo** — Módulo `logs`
+- [x] ✅ **Arqueólogo** — Módulo `openapi`
+- [x] ✅ **Arqueólogo** — Módulo `proto`
+- [x] ✅ **Arqueólogo** — Módulo `query`
+- [x] ✅ **Arqueólogo** — Módulo `seiva`
+- [x] ✅ **Arqueólogo** — Módulo `server`
+- [x] ✅ **Arqueólogo** — Módulo `shell`
+- [x] ✅ **Arqueólogo** — Módulo `soap`
+- [x] ✅ **Arqueólogo** — Módulo `stream`
+- [x] ✅ **Arqueólogo** — Módulo `terminal`
+- [x] ✅ **Arqueólogo** — Módulo `transport`
+- [x] ✅ **Arqueólogo** — Módulo `ui`
 
 ## Fase 3: Interpretação 🧠
 
-- [ ] **Detetive** — Arqueologia Git e ADRs retroativos
-- [ ] **Detetive** — Regras de negócio implícitas e máquinas de estado
-- [ ] **Detetive** — Matriz de permissões (RBAC/ACL)
-- [ ] **Arquiteto** — Diagramas C4 (Contexto, Containers, Componentes)
-- [ ] **Arquiteto** — ERD completo e integrações externas
-- [ ] **Arquiteto** — Spec Impact Matrix
+- [x] ✅ **Detetive** — Arqueologia Git e ADRs retroativos (16 ADRs, `_reversa_sdd/adrs/` + `.reversa/chronicle.md`)
+- [x] ✅ **Detetive** — Regras de negócio implícitas e máquinas de estado (`domain.md`, `state-machines.md`)
+- [x] ✅ **Detetive** — Matriz de permissões (RBAC/ACL) (`permissions.md` — sem RBAC: matriz de capacidades por actor)
+- [x] ✅ **Arquiteto** — Diagramas C4 (Contexto, Containers, Componentes)
+- [x] ✅ **Arquiteto** — Integrações externas (`integrations.md`) + `architecture.md` e `deployment.md`
+      <!-- ERD cortado a pedido do utilizador (2026-12-13): o dxjs não tem base de dados -->
+- [x] ✅ **Arquiteto** — Spec Impact Matrix (`traceability/spec-impact-matrix.md`)
 
 ## Fase 4: Geração 📝
 
-- [ ] **Redator** — Specs SDD por componente
-- [ ] **Redator** — OpenAPI (se aplicável)
-- [ ] **Redator** — User Stories (se aplicável)
-- [ ] **Redator** — Code/Spec Matrix
+- [x] **Redator** — Specs SDD por componente (24 units × 3 ficheiros canónicos + 7 edge-cases)
+- [x] **Redator** — User Stories (6 fluxos + índice)
+- [x] **Redator** — Code/Spec Matrix
 
 ## Fase 5: Revisão ✅
 
-- [ ] **Revisor** — Revisão cruzada de specs
-- [ ] **Revisor** — Resolução de lacunas com o usuário
-- [ ] **Revisor** — Relatório de confiança final
+- [x] **Revisor** — Revisão cruzada de specs (24 units + 13 globais; Codex indisponível)
+- [x] **Revisor** — Lacunas levantadas: `questions.md` (39) e `gaps.md` — por responder
+- [x] **Revisor** — Relatório de confiança final (76%)
 
 ---
 
@@ -54,9 +78,8 @@
 
 > Execute estes agentes quando os recursos estiverem disponíveis — podem rodar em qualquer fase.
 
-- [ ] **Visor** — Análise de interface via screenshots
-- [ ] **Data Master** — Análise completa do banco de dados
-- [ ] **Design System** — Extração de tokens de design
+- [x] **Visor** — Interface a partir de execução real (48 capturas, 7 units, F148)
+- [x] **Design System** — 87 tokens, 5 artefactos (F149, F150)
 
 ---
 
