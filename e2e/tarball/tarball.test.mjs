@@ -122,6 +122,21 @@ test("a bare import under Node's default conditions lands on dist/, and the Node
   for (const [name, count] of Object.entries(out.loaded)) assert.ok(count > 0, `${name} loaded with no exports`);
 });
 
+test("the installed dxcontract bin generates the same file as the repository (ADR 0028)", () => {
+  const bin = join(app, "node_modules", ".bin", "dxcontract");
+  assert.ok(existsSync(bin), "npm linked the dxcontract bin");
+  const spec = join(ROOT, "packages/openapi/test/contract/openapi.json");
+  const out = join(work, "api.gen.ts");
+  const run = (mode) => spawnSync(bin, [mode, spec, out], { cwd: app, encoding: "utf8" });
+  let r = run("sync");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(out, "utf8"), readFileSync(join(ROOT, "packages/openapi/test/contract/api.gen.ts"), "utf8"));
+  r = run("check");
+  assert.equal(r.status, 0, r.stderr);
+  writeFileSync(out, "// stale\n");
+  assert.equal(run("check").status, 1, "check fails on a stale file");
+});
+
 test("a strict TypeScript consumer typechecks against the installed .d.ts", () => {
   copyFileSync(join(ROOT, "e2e/consumer/index.ts"), join(app, "index.ts"));
   const tsconfig = JSON.parse(readFileSync(join(ROOT, "e2e/consumer/tsconfig.json"), "utf8"));

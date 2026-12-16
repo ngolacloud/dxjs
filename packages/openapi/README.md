@@ -43,3 +43,26 @@ api.problems;                      // [{ operation, field, pattern, reason }]
 openapi(doc, { strict: true });    // throws ContractError instead of warning
 unsupportedPattern("(a|a)*$");     // "repeats a group (only ? may follow a group)"
 ```
+
+## Typed calls: `dxcontract`
+
+Generate the types from the same document the client reads, and keep them in
+step in CI ([ADR 0028](../../docs/adr/0028-openapi-codegen.md)):
+
+```sh
+npx dxcontract sync  openapi.json src/api.gen.ts   # writes only when something changed
+npx dxcontract check openapi.json src/api.gen.ts   # exit 1 while the file is out of date
+```
+
+```ts
+import { openapiClient } from "@dxjs/openapi";
+import type { Api } from "./api.gen.ts";
+
+const api: Api = openapiClient(doc, transport);       // no cast
+const user = await api.call("getUser", { id: "7" });  // typed request and response
+```
+
+The generator types exactly the schema subset the client validates and refuses
+anything else (`oneOf`, `allOf`, a schema-valued `additionalProperties`, an
+external `$ref`, …), listing every place. An `int64` is a `string`: it travels as
+a decimal string ([ADR 0026](../../docs/adr/0026-int64-as-decimal-string.md)).

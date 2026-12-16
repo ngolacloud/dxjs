@@ -297,6 +297,21 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`dxcontract sync|check`: TypeScript types generated from the OpenAPI
+  document** (T-06, ADR 0028). `@dxjs/openapi/codegen` turns a document into one
+  type per component schema, an `Operations` map (the `request` and `response`
+  of each operationId) and `Api`, which types an `openapiClient` with no cast:
+  `const api: Api = openapiClient(doc, t)`. The output is deterministic: the
+  same document gives the same bytes whatever its key order. `sync` writes only
+  when something changed. `check` exits 1 with the first differing line, so a
+  document change nobody synced fails CI.
+
+  The generator types exactly the subset the runtime client validates, and
+  refuses anything else (`oneOf`, `allOf`, a schema-valued
+  `additionalProperties`, an external `$ref`, …), listing every place. An
+  `int64` is a `string` (ADR 0026). The runtime client did not grow. A new gate,
+  `npm run gate:contract`, is part of `check`.
+
 - **`infiniteQuery()`: a list read page by page, by cursor or offset** (Q-02).
   `initialPageParam` loads the first page. `getNextPageParam` says what comes
   next, or that nothing does. `fetchNextPage()` appends a page; it never
