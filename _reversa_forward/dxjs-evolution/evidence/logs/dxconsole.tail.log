@@ -1,0 +1,11 @@
+built dist/console.app.js
+copied index.html + stylesheets → dist/
+✔ delonix-dx-console: dashboard + containers work on dxjs under strict CSP (1990.052118ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2539.199731

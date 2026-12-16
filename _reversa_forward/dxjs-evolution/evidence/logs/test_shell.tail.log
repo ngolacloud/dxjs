@@ -1,0 +1,15 @@
+
+> dxjs-monorepo@0.0.0 test:shell
+> node examples/cloud-shell/build.mjs && node --test examples/cloud-shell/test/browser.test.mjs
+
+built dist/cloud-shell.app.js
+copied index.html + stylesheets → dist/
+✔ cloud-shell renders and navigates under a strict CSP (no violations) (519.294262ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1021.881025

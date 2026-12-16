@@ -1,0 +1,25 @@
+built @dxjs/edge → dist/index.js + .d.ts
+built @dxjs/dev → dist/index.js + .d.ts
+built @dxjs/query → dist/index.js + .d.ts
+built @dxjs/stream → dist/index.js + .d.ts
+built @dxjs/forms → dist/index.js + .d.ts
+built @dxjs/openapi → dist/index.js + .d.ts
+built @dxjs/soap → dist/index.js + .d.ts
+built @dxjs/proto → dist/index.js + .d.ts
+built @dxjs/seiva → dist/index.js + .d.ts
+built @dxjs/canvas → dist/index.js + .d.ts
+built @dxjs/shell → dist/index.js + .d.ts
+built @dxjs/ui → dist/index.js + .d.ts
+built @dxjs/logs → dist/index.js + .d.ts
+built @dxjs/k8s → dist/index.js + .d.ts
+built @dxjs/charts → dist/index.js + .d.ts
+built cdn/dxjs.js
+built cdn/dxjs-charts.js
+copied @dxjs/ui ui.css → e2e/csp/dash.css
+copied @dxjs/charts charts.css → e2e/csp/chart.css
+built e2e/csp/app.js
+built e2e/csp/canvas.app.js
+built e2e/csp/live.app.js
+built e2e/csp/dash.app.js
+built e2e/csp/shell.app.js
+built e2e/csp/chart.app.js
