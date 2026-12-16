@@ -1,0 +1,17 @@
+import { Window } from "<WORKTREE>/node_modules/happy-dom/lib/index.js";
+const w = new Window(); (globalThis as any).document = w.document; for (const k of ["Node","Element","HTMLElement","Comment","Text","DocumentFragment","HTMLTemplateElement","SVGElement"]) (globalThis as any)[k] = (w as any)[k];
+const { signal, createContext, provide, inject } = await import("<WORKTREE>/packages/core/src/index.ts");
+const { html, render, list } = await import("<WORKTREE>/packages/dom/src/index.ts");
+const Tenant = createContext("DEFAULT");
+const items = signal([1]);
+const host = document.createElement("div");
+const Row = (n: number) => html`<li>${n}:${inject(Tenant)}</li>`;
+render(provide(Tenant, "luanda", () => html`<ul>${list(() => items(), (n) => n, Row)}</ul>`), host as any);
+console.log("antes :", host.textContent);
+items.set([1, 2]);
+console.log("depois:", host.textContent);
+const show = signal(false);
+const host2 = document.createElement("div");
+render(provide(Tenant, "windhoek", () => html`<p>${() => show() ? html`<b>${inject(Tenant)}</b>` : "-"}</p>`), host2 as any);
+show.set(true);
+console.log("condicional:", host2.textContent);

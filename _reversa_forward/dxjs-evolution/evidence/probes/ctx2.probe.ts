@@ -1,0 +1,14 @@
+import { Window } from "<WORKTREE>/node_modules/happy-dom/lib/index.js";
+const w = new Window(); (globalThis as any).document = w.document; for (const k of ["Node","Element","HTMLElement","Comment","Text","DocumentFragment","HTMLTemplateElement","SVGElement"]) (globalThis as any)[k] = (w as any)[k];
+const { signal, createContext, provide, inject } = await import("<WORKTREE>/packages/core/src/index.ts");
+const { html, list } = await import("<WORKTREE>/packages/dom/src/index.ts");
+const { component, mount } = await import("<WORKTREE>/packages/component/src/index.ts");
+const Tenant = createContext("DEFAULT");
+const items = signal([1]);
+const Row = component((p: { n: number }) => { const t = inject(Tenant); return html`<li>${p.n}:${t}</li>`; });
+const App = component(() => html`<ul>${list(() => items(), (n) => n, (n) => Row({ n }))}</ul>`);
+const host = document.createElement("div");
+provide(Tenant, "luanda", () => mount(App, host as any, {}));
+console.log("montagem   :", host.textContent);
+items.set([1, 2]);
+console.log("linha nova :", host.textContent);

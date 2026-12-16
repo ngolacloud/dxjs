@@ -1,0 +1,12 @@
+built docs/dist/docs.app.js
+copied index.html + stylesheets → docs/dist/
+built docs/dist/transport.html (519 KB, component bundle 251 KB)
+✔ dxjs docs site renders, navigates, runs live examples & charts under strict CSP (2488.11873ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3040.319147

@@ -1,0 +1,13 @@
+
+> dxjs-monorepo@0.0.0 test:jsx
+> node --conditions=development --test packages/jsx/test/e2e/run.mjs
+
+✔ a real .tsx compiles via esbuild and renders with reactive updates (54.839258ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 583.977223
