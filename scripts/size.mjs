@@ -38,7 +38,8 @@ const BUDGETS = [
   { name: "@dxjs/server", entry: "packages/server/src/index.ts", budget: 3584 },
   // + ADR 0001 transport port, adapters (REST/Connect/in-memory/embedded/SSE/WS),
   // composeTransport and liveSignal.
-  { name: "@dxjs/transport", entry: "packages/transport/src/index.ts", budget: 5120 },
+  // 5120 → 6144 by ADR 0017 (one failure model): measured 4409 → 5475 B.
+  { name: "@dxjs/transport", entry: "packages/transport/src/index.ts", budget: 6144 },
   { name: "@dxjs/canvas", entry: "packages/canvas/src/index.ts", budget: 3072 },
   { name: "@dxjs/edge", entry: "packages/edge/src/index.ts", budget: 3072 },
   // v2 kit: full control/feedback/nav/picker + advanced suite (calendar/holidays,
