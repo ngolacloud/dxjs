@@ -225,7 +225,13 @@ test("installing one tarball alone goes to the registry for the @dxjs packages i
   writeFileSync(join(lone, "package.json"), JSON.stringify({ name: "lone", private: true }));
   writeFileSync(join(lone, ".npmrc"), NPMRC);
   const ui = packed.find((p) => p.name === "@dxjs/ui");
-  const r = spawnSync(NPM, ["install", "--prefer-online", join(work, "tgz", ui.filename)], { cwd: lone, encoding: "utf8" });
+  // --loglevel=error on the command line: under `npm run -s` the parent exports
+  // npm_config_loglevel=silent, the child inherits it, and the error this test
+  // reads is never printed.
+  const r = spawnSync(NPM, ["install", "--prefer-online", "--loglevel=error", join(work, "tgz", ui.filename)], {
+    cwd: lone,
+    encoding: "utf8",
+  });
   assert.notEqual(r.status, 0, "a lone @dxjs/ui tarball installed without its @dxjs dependencies");
   assert.match(r.stdout + r.stderr, /127\.0\.0\.1:9|ECONNREFUSED/, "the failure must come from the @dxjs registry lookup");
 });
