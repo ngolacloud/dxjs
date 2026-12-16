@@ -26,3 +26,18 @@ export type { WsAdapterOptions } from "./ws.ts";
 
 export { liveSignal } from "./live.ts";
 export type { LiveSignal, LiveOptions } from "./live.ts";
+
+// ADR 0017 — one failure model across every adapter.
+export {
+  isTransportFailure,
+  isTransient,
+  kindFromStatus,
+  kindFromGrpc,
+  kindFromConnect,
+  parseRetryAfter,
+  problemOf,
+  correlation,
+  tagFailure,
+} from "./errors.ts";
+export type { TransportFailure, FailureKind, ProblemDetails } from "./errors.ts";
+export { retryDelayMs } from "./retry.ts";

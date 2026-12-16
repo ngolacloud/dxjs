@@ -14,6 +14,7 @@ import {
   type AuthToken,
   transportError,
 } from "./port.ts";
+import { isTransportFailure, isTransient, kindFromStatus } from "./errors.ts";
 
 const NO_STREAM: TransportCaps = { serverStream: false, bidi: false, binary: false, inProcess: false };
 
@@ -67,7 +68,12 @@ export function connectAdapter(options: ConnectOptions = {}): Transport {
   return {
     caps: NO_STREAM,
     unary<Req, Res>(m: MethodDescriptor<Req, Res>, req: Req, ctx: CallCtx = {}): Promise<Res> {
-      return client.unary<Req, Res>(m.service, m.method, req, { signal: ctx.signal });
+      // The client cannot know whether the call is safe to replay; the descriptor
+      // does. Refine `retryable` here (ADR 0017).
+      return client.unary<Req, Res>(m.service, m.method, req, { signal: ctx.signal }).catch((e: unknown) => {
+        if (isTransportFailure(e)) e.retryable = !!m.idempotent && isTransient(e.kind);
+        throw e;
+      });
     },
     serverStream(): AsyncIterable<never> {
       throw transportError("unimplemented", "connectAdapter is unary-only for now");
@@ -171,7 +177,9 @@ export function sseAdapter(options: SseAdapterOptions = {}): Transport {
         if (lastId !== undefined) headers["last-event-id"] = lastId; // resume
         try {
           const res = await f(base + path, { headers, signal: ctx.signal });
-          if (!res.ok || !res.body) throw transportError("stream", `SSE request failed (${res.status})`);
+          if (!res.ok || !res.body) {
+            throw transportError("stream", `SSE request failed (${res.status})`, res.ok ? "protocol" : kindFromStatus(res.status));
+          }
           attempt = 0; // a good connection resets backoff
           const reader = res.body.getReader();
           let buf = "";

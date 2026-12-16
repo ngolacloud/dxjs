@@ -287,7 +287,8 @@ html\`\${Badge({ count: () => total(), onPick: pick })}\``,
     })}
 
     ${h2("Cross-cutting state — context, not prop-drilling")}
-    ${p("For things every feature needs — the API client, the current tenant, the theme — use createContext + provide/inject. provide() wraps a subtree synchronously at construction; inject(ctx) reads the nearest provided value. It is dependency injection scoped by the owner tree, with no hierarchical-injector ceremony.")}
+    ${p("For things every feature needs — the API client, the current tenant, the theme — use createContext + provide/inject. provide() wraps a subtree; inject(ctx) reads the nearest provided value. It is dependency injection scoped by the owner tree, with no hierarchical-injector ceremony: every effect and computed keeps the context it was created under, so a row a list gains later, a branch shown later and a lazy route all see the same provider as the first render did.")}
+    ${p("A plain callback — an event handler, a timer — runs outside the tree. Read inject() at the top of the component and close over the value, or, for work that builds UI after a promise settles, take captureContext() first and run the continuation through it.")}
     ${example({
       title: "Provide once, inject anywhere below",
       code: `import { createContext, provide, inject } from "@dxjs/core";
@@ -391,17 +392,22 @@ const Ticker = component(() => {
     })}
 
     ${h2("Caching across components — @dxjs/query")}
-    ${p("When several components need the same data, wrap the call in @dxjs/query: it caches by key, dedupes concurrent requests, serves stale-while-revalidate, and lets you invalidate a key after a mutation. It is the react-query shape, signal-native.")}
+    ${p("When several components need the same data, wrap the call in @dxjs/query: it caches by key, dedupes concurrent requests, serves stale-while-revalidate, and lets you invalidate a key after a mutation. It is the react-query shape, signal-native. When the user changes — logout, another tenant — call clear(): the previous session's requests are aborted and their late answers dropped, and queries still on screen show nothing until they reload under the new session.")}
     ${example({
       title: "Deduped, cached, invalidatable",
-      code: `import { createQueryClient, query } from "@dxjs/query";
+      code: `import { createQueryClient, query, queryOptions } from "@dxjs/query";
 const qc = createQueryClient();
 
-const users = query(qc, ["users"], sig => api.get("/users", { signal: sig }));
-// users.data(), users.loading(), users.error() — reactive
+// one key = one resource: define key + fetcher once, reuse the definition
+const usersQ = queryOptions(["users"], ({ signal }) => api.get("/users", { signal }));
+const users = query(qc, ...usersQ);
+// users.data(), users.isLoading(), users.error() — reactive
 
 await api.post("/users", body);
-qc.invalidate(["users"]);   // every subscriber refetches once`,
+qc.invalidate(["users"]);   // every subscriber refetches once
+
+// logout / switching tenant: abort, forget, refetch what is still on screen
+qc.clear();`,
     })}
     ${p("Next: build it for production and put it behind nginx, inside a delonix container.")}
   `,
