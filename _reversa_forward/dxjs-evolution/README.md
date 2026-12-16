@@ -175,6 +175,54 @@ requisito → teste que falha → alteração mínima → positivos e negativos 
 4. **ADR 0005 — Scope de publicação** (I-10). Ou um scope próprio no npm, ou um registry controlado, ou continuar só com tarballs. Mudar de scope é *breaking* para os consumidores (delonix-ui, seiva-console).
 5. **ADR 0006 — Orçamentos de tamanho** (I-0). Decide entre um orçamento do fecho por app e a subida justificada de `server`/`dom`, que estão a 99 % e 97 %.
 
+## 7b. Estado da execução (2026-12-16, 18h)
+
+Os números de ADR mudaram: os ADRs 0002–0016 já existiam como retroactivos em
+`_reversa_sdd/adrs/`, por isso as decisões novas começam no **0017** (`docs/adr/`).
+As propostas 0002–0006 acima ficam substituídas pela tabela abaixo. O 0005
+(scope) e o 0006 (orçamentos) continuam por decidir.
+
+| PR | Base | Incremento | Fecha | ADR | Estado medido |
+|---|---|---|---|---|---|
+| #34 | `develop` | I-0 harness (tarballs, orçamentos dos 24, bench) | D-01, PF-01, PF-02, PF-04 | — | CI verde |
+| #39 | #34 | I-6 lista com movimentos mínimos | PF-03, N2 | — | troca 10 000→2 mutações, 241→27 ms |
+| #35 | `develop` | I-1 contexto na owner tree | A-01, N1 | — | CI verde |
+| #36 | #35 | I-2 modelo de erro único, retry com jitter e Retry-After | T-03, T-04, S-05 (F43), T-08 (F89, F90), N4 | 0017 | CI verde |
+| #37 | #36 | I-3 capacidades honestas, fila limitada, `liveInvalidation` | T-01, R-02, R-04, N3, F91 | 0018 | CI verde |
+| #38 | #37 | I-4 `clear()` como fronteira de sessão | S-01 (query), Q-04, F98 | 0019 | CI verde |
+| #40 | `develop` | I-5a patterns OpenAPI num subconjunto limitado | T-05, F67, N5 | 0020 | CI verde |
+| #41 | `develop` | guarda do LIST no k8s | S-06, F124–F126 | — | CI verde |
+| #42 | `develop` | vários `Set-Cookie` no edge | S-05 (F44) | — | CI verde |
+| #43 | `develop` | HMR sem ciclo de reload, falha visível | DX-04 (F27, F29) | — | CI verde; 199→1 reload |
+| #44 | `develop` | `/@app/` com realpath | DX-04 (F26) | — | CI verde |
+| #45 | `develop` | dev instalado como dependência | DX-04 (F28) | — | — |
+
+**Integração medida.** Os 13 ramos fundidos por ordem numa worktree descartável
+deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo ponto
+(o conflito resolve-se por união). A árvore integrada passa:
+
+- check: 741/741;
+- build, consumer, jsx, hmr (3/3), shell e tarball (6/6);
+- CSP: 7/7;
+- docs e dx-console.
+
+**Por fazer, por ordem de valor:**
+
+- **I-3, resto:**
+  - estado comum a `liveSignal`, `createLiveSource` e `streamFeed` (R-01);
+  - replay por cursor (R-03);
+  - ticket WS (R-05).
+- **I-4, resto:**
+  - adapters BFF/OIDC (S-02);
+  - 401/403 sem ciclo (S-03).
+- **I-5, resto:** codegen (T-06) e precisão (T-07).
+- **I-1, resto:** contexto no SSR em streaming (SR-04).
+- **Decisões do dono:**
+  - **E7:** a metade «fetcher» do F97. A metade `staleTime` foi medida e não se reproduz.
+  - **E8:** caminho numérico do `refine`, F131.
+  - **ADR do scope de publicação:** I-10.
+- **I-7 a I-14**, como na tabela acima.
+
 ## 8. Reprodução
 
 ```sh
