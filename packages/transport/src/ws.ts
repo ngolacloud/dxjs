@@ -35,6 +35,16 @@ export interface WsAdapterOptions {
    *  that frame and emit nothing until it validates — a configured credential is
    *  always transmitted, never silently dropped (M9). */
   auth?: AuthToken;
+  /** A short-lived, single-use ticket for this connection, fetched over a channel
+   *  that is already authenticated (typically `POST /ws-ticket` through the REST
+   *  client, which carries the session). It is asked for on EVERY connection, put
+   *  in the handshake URL as `?<ticketParam>=…`, and lets the server refuse at the
+   *  upgrade, before any frame. The long-lived token then never travels on the
+   *  socket nor in a URL. A rejection fails the stream with the ticket channel's
+   *  own error (a 401 stays `unauthorized`). Not combinable with `auth`. (R-05) */
+  ticket?: (ctx: { signal?: AbortSignal }) => Promise<string>;
+  /** Query parameter that carries the ticket. Default "ticket". */
+  ticketParam?: string;
   /** Messages buffered for a consumer that has not read them yet. Past this the
    *  stream fails with an `overflow` TransportError — never a silent drop.
    *  Default 1000. */
@@ -60,6 +70,10 @@ function resolveAuth(auth: AuthToken | undefined): string | undefined {
  *  failure). The stream ends when the socket closes, throws on a socket error, and
  *  closes the socket + ends when `ctx.signal` aborts. */
 export function wsAdapter(options: WsAdapterOptions): Transport {
+  if (options.ticket && options.auth) {
+    // Sending the long-lived token on the socket would undo what the ticket is for.
+    throw transportError("invalid_argument", "wsAdapter: configure either `ticket` or `auth`, not both", "validation");
+  }
   return {
     caps: { serverStream: true, bidi: false, binary: false, inProcess: false },
     unary(): Promise<never> {
@@ -67,7 +81,24 @@ export function wsAdapter(options: WsAdapterOptions): Transport {
     },
     async *serverStream<Req, Res>(_m: MethodDescriptor<Req, Res>, req: Req, ctx: CallCtx = {}): AsyncIterable<Res> {
       const WS = options.WebSocket ?? WebSocket;
-      const ws = new WS(options.url, options.protocols);
+      let url = options.url;
+      if (options.ticket) {
+        let ticket: string;
+        try {
+          ticket = await options.ticket({ signal: ctx.signal });
+        } catch (err) {
+          if (ctx.signal?.aborted) return; // the caller left: a clean end, as below
+          throw err;
+        }
+        if (ctx.signal?.aborted) return;
+        if (typeof ticket !== "string" || !ticket) {
+          throw transportError("unauthenticated", "wsAdapter: the ticket request returned no ticket", "unauthorized");
+        }
+        const u = new URL(url);
+        u.searchParams.set(options.ticketParam ?? "ticket", ticket);
+        url = u.toString();
+      }
+      const ws = new WS(url, options.protocols);
       const maxQueue = options.maxQueue ?? 1000;
 
       // Bridge the event-based socket to the generator: a FIFO queue of messages
