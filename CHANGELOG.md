@@ -8,6 +8,15 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`clear()` no longer leaves the previous user on screen (F98, ADR 0019).** It
+  emptied the cache but left mounted queries holding the old entries: they kept the
+  old data for good, and neither `invalidate` nor `setData` reached them. A request
+  in flight across `clear()` could also write the previous user's answer into the
+  new session. Now `clear()` aborts every request in flight; fetchers receive
+  `{ signal }` (a fetcher that takes no argument still works). Answers and failures
+  that arrive after `clear()` are dropped. Queries still mounted show no data and
+  refetch at once, and entries nobody observes are removed.
+
 - **A dead event stream is no longer silence (F91, ADR 0018).** `liveInvalidation`
   swallowed every failure and every end, so the UI kept data no event would correct.
   Its handle now has reactive `status` (`connecting`, `connected`, `reconnecting`,
