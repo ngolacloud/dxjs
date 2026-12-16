@@ -134,10 +134,10 @@ test("wsAdapter.unary throws (stream-only)", () => {
   assert.throws(() => t.unary(feed, {}), /stream-only/);
 });
 
-test("wsAdapter caps: serverStream and bidi are true", () => {
+test("wsAdapter caps: serverStream, and NOT bidi — the port has no bidi operation (ADR 0018)", () => {
   const { t } = makeAdapter();
   assert.equal(t.caps.serverStream, true);
-  assert.equal(t.caps.bidi, true);
+  assert.equal(t.caps.bidi, false);
   assert.equal(t.caps.binary, false);
   assert.equal(t.caps.inProcess, false);
 });

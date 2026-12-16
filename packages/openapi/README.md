@@ -23,3 +23,23 @@ const validate = api.validator("createUser");          // → createForm({ valid
 
 Swap `restAdapter` for `embeddedAdapter`/`connectAdapter`/`grpcNativeAdapter` and the
 same calls run over a different protocol/deployment, unchanged.
+
+## Patterns: a subset the client can bound
+
+A `pattern` in the document runs against what the user types, on the browser's
+backtracking regex engine, which has no timeout. The client runs only patterns
+it can bound ([ADR 0020](../../docs/adr/0020-openapi-pattern-subset.md)):
+
+- only `?` may follow a group, so `(ab)+`, `(a|b)*` and `(x){2,}` are refused;
+- no backreferences (`\1`, `\k<name>`) and no lookarounds;
+- at most two unbounded repetitions (`*`, `+`, `{n,}`, or a bound above 64).
+
+A pattern outside the subset is not checked on the client; the server stays the
+authority. It is never dropped silently either:
+
+```ts
+const api = openapi(doc);
+api.problems;                      // [{ operation, field, pattern, reason }]
+openapi(doc, { strict: true });    // throws ContractError instead of warning
+unsupportedPattern("(a|a)*$");     // "repeats a group (only ? may follow a group)"
+```

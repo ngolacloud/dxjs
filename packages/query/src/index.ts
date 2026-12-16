@@ -15,6 +15,18 @@ import { signal, onCleanup, untrack, type Accessor } from "@dxjs/core";
 /** A query key: a string, or an array serialised deterministically. */
 export type QueryKey = string | readonly unknown[];
 
+/** What a fetcher receives. `signal` aborts when the client's session ends
+ *  ({@link QueryClient.clear}); pass it to `fetch` so the old request is cancelled.
+ *  `key` is the query's own key: take the fetcher's variables from it, so the key
+ *  always describes what is loaded (ADR 0022). */
+export interface QueryContext {
+  signal: AbortSignal;
+  key: QueryKey;
+}
+
+/** Loads the data of one key. Fetchers that ignore the context stay valid. */
+export type Fetcher<T> = (ctx: QueryContext) => Promise<T>;
+
 export interface QueryOptions<T> {
   /** Seed the cache before the first fetch resolves. */
   initialData?: T;
@@ -41,8 +53,12 @@ interface Entry<T = unknown> {
   error: ReturnType<typeof signal<unknown>>;
   isFetching: ReturnType<typeof signal<boolean>>;
   hasData: ReturnType<typeof signal<boolean>>;
-  fetcher: () => Promise<T>;
+  qkey: QueryKey; // the key as given (handed to the fetcher)
+  fetcher: Fetcher<T>;
   promise: Promise<void> | null; // in-flight (for dedupe)
+  // The in-flight request's controller. A settling request whose controller is no
+  // longer this one was superseded (clear() ended its session): it writes nothing.
+  ctl: AbortController | null;
   updatedAt: number; // ms epoch of last successful load (0 = never/stale)
   observers: number;
   staleTime: number;
@@ -54,15 +70,19 @@ export interface QueryClient {
    *  ["todos", 1], ["todos", 2], …). */
   invalidate(key: QueryKey): Promise<void>;
   /** Warm the cache for `key` without an observer. */
-  prefetch<T>(key: QueryKey, fetcher: () => Promise<T>, options?: QueryOptions<T>): Promise<void>;
+  prefetch<T>(key: QueryKey, fetcher: Fetcher<T>, options?: QueryOptions<T>): Promise<void>;
   /** Read cached data for `key` without subscribing (undefined if absent). */
   getData<T>(key: QueryKey): T | undefined;
   /** Write cached data for `key` (optimistic updates); notifies observers. */
   setData<T>(key: QueryKey, data: T): void;
-  /** Drop everything from the cache. */
+  /** End the session: call it when the identity changes (logout, another
+   *  tenant). In-flight requests are aborted and their late answers dropped;
+   *  every cached value is forgotten. Queries still mounted show no data
+   *  (`isLoading()` again) and refetch under the new session; entries nobody
+   *  observes are removed. (ADR 0019) */
   clear(): void;
   /** @internal */
-  _query<T>(key: QueryKey, fetcher: () => Promise<T>, options?: QueryOptions<T>): Query<T>;
+  _query<T>(key: QueryKey, fetcher: Fetcher<T>, options?: QueryOptions<T>): Query<T>;
 }
 
 /** Deterministic string key (stable across property order for plain objects).
@@ -87,24 +107,30 @@ const now = (): number => (typeof Date !== "undefined" ? Date.now() : 0);
 export function createQueryClient(): QueryClient {
   const cache = new Map<string, Entry>();
 
-  const ensure = <T>(key: string, fetcher: () => Promise<T>, staleTime: number, initialData?: T): Entry<T> => {
+  const ensure = <T>(qkey: QueryKey, fetcher: Fetcher<T>, staleTime: number, initialData?: T): Entry<T> => {
+    const key = keyOf(qkey);
     let e = cache.get(key) as Entry<T> | undefined;
     if (!e) {
       e = {
         key,
+        qkey,
         data: signal<T | undefined>(initialData),
         error: signal<unknown>(undefined),
         isFetching: signal(false),
         hasData: signal(initialData !== undefined),
         fetcher,
         promise: null,
+        ctl: null,
         updatedAt: initialData !== undefined ? now() : 0,
         observers: 0,
         staleTime,
       };
       cache.set(key, e as Entry);
     } else {
-      e.fetcher = fetcher; // keep the latest fetcher closure
+      // One key names one resource, so any fetcher of it loads the same data: the
+      // latest closure is kept. Define key and fetcher together (queryOptions) so
+      // they cannot drift apart (ADR 0022).
+      e.fetcher = fetcher;
       e.staleTime = staleTime;
     }
     return e;
@@ -112,11 +138,15 @@ export function createQueryClient(): QueryClient {
 
   const runFetch = <T>(e: Entry<T>): Promise<void> => {
     if (e.promise) return e.promise; // dedupe concurrent fetches for this key
+    const ctl = new AbortController();
+    e.ctl = ctl;
     untrack(() => e.isFetching.set(true));
+    const current = (): boolean => e.ctl === ctl;
     const p = e
-      .fetcher()
+      .fetcher({ signal: ctl.signal, key: e.qkey })
       .then(
         (d) => {
+          if (!current()) return; // a previous session's answer: drop it
           untrack(() => {
             e.data.set(d);
             e.hasData.set(true);
@@ -125,10 +155,12 @@ export function createQueryClient(): QueryClient {
           });
         },
         (err) => {
-          untrack(() => e.error.set(err));
+          if (current()) untrack(() => e.error.set(err));
         },
       )
       .finally(() => {
+        if (!current()) return;
+        e.ctl = null;
         e.promise = null;
         untrack(() => e.isFetching.set(false));
       });
@@ -151,7 +183,7 @@ export function createQueryClient(): QueryClient {
       await Promise.all(jobs);
     },
     async prefetch(key, fetcher, options = {}) {
-      const e = ensure(keyOf(key), fetcher, options.staleTime ?? 0, options.initialData);
+      const e = ensure(key, fetcher, options.staleTime ?? 0, options.initialData);
       if (isStale(e)) await runFetch(e);
     },
     getData(key) {
@@ -170,10 +202,28 @@ export function createQueryClient(): QueryClient {
       }
     },
     clear() {
-      cache.clear();
+      const live: Entry[] = [];
+      for (const [k, e] of cache) {
+        const ctl = e.ctl;
+        e.ctl = null; // first: whatever the old request does now is ignored
+        e.promise = null;
+        e.updatedAt = 0;
+        ctl?.abort();
+        if (e.observers > 0) live.push(e);
+        else cache.delete(k);
+      }
+      untrack(() => {
+        for (const e of live) {
+          e.data.set(undefined);
+          e.error.set(undefined);
+          e.hasData.set(false);
+          e.isFetching.set(false);
+        }
+      });
+      for (const e of live) void runFetch(e);
     },
-    _query<T>(key: QueryKey, fetcher: () => Promise<T>, options: QueryOptions<T> = {}): Query<T> {
-      const e = ensure(keyOf(key), fetcher, options.staleTime ?? 0, options.initialData);
+    _query<T>(key: QueryKey, fetcher: Fetcher<T>, options: QueryOptions<T> = {}): Query<T> {
+      const e = ensure(key, fetcher, options.staleTime ?? 0, options.initialData);
       e.observers++;
       onCleanup(() => {
         e.observers--;
@@ -212,10 +262,32 @@ function matchesPrefix(entryKey: string, prefix: string): boolean {
  * (or calling it) subscribe the caller. Cached + deduped + stale-while-revalidate
  * via `client`. Call inside a component so its observer is released on unmount.
  */
+/**
+ * Define a query once — its key, the fetcher that loads it, and its options —
+ * and use the definition everywhere: `query(client, ...def)`,
+ * `client.prefetch(...def)`. One key names one resource; two places that write
+ * the key and fetcher separately can drift apart, and then whichever mounts last
+ * loads the data for everyone (F97). This is the `queryOptions` pattern TanStack
+ * Query documents. (ADR 0022)
+ *
+ * ```ts
+ * const user = (id: number) =>
+ *   queryOptions(["user", id], ({ key, signal }) => api.get(`/users/${key[1]}`, { signal }));
+ * const u = query(client, ...user(7));
+ * ```
+ */
+export function queryOptions<T, K extends QueryKey = QueryKey>(
+  key: K,
+  fetcher: (ctx: QueryContext & { key: K }) => Promise<T>,
+  options?: QueryOptions<T>,
+): readonly [key: K, fetcher: Fetcher<T>, options?: QueryOptions<T>] {
+  return [key, fetcher as Fetcher<T>, options] as const;
+}
+
 export function query<T>(
   client: QueryClient,
   key: QueryKey,
-  fetcher: () => Promise<T>,
+  fetcher: Fetcher<T>,
   options?: QueryOptions<T>,
 ): Query<T> {
   return client._query(key, fetcher, options);

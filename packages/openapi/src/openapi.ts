@@ -4,7 +4,26 @@
 // over any adapter (the same shape the Seiva admin console already consumes).
 
 import { method, type MethodDescriptor, type Transport, type CallCtx } from "@dxjs/transport";
-import { compileValidator, type JsonSchema, type SchemaValidator, type Resolver } from "./schema.ts";
+import { compileValidator, type ContractProblem, type JsonSchema, type SchemaValidator, type Resolver } from "./schema.ts";
+
+/** A document with constructs this client will not run, refused in strict mode. */
+export class ContractError extends Error {
+  readonly problems: readonly ContractProblem[];
+  constructor(problems: readonly ContractProblem[]) {
+    super(
+      "openapi: unsupported constructs — " +
+        problems.map((p) => `${p.operation}.${p.field}: pattern ${JSON.stringify(p.pattern)} ${p.reason}`).join("; "),
+    );
+    this.name = "ContractError";
+    this.problems = problems;
+  }
+}
+
+export interface OpenApiOptions {
+  /** Throw a {@link ContractError} instead of warning when the document uses
+   *  constructs the client will not run (ADR 0020). Default false. */
+  strict?: boolean;
+}
 
 export interface OpenApiDocument {
   openapi?: string;
@@ -78,11 +97,14 @@ export interface OpenApiResult {
   method(id: string): MethodDescriptor;
   /** A @dxjs/forms validator for an operation's request (empty if none). */
   validator(id: string): SchemaValidator;
+  /** Constructs the client will not run (left to the server), one per field. */
+  problems: readonly ContractProblem[];
 }
 
 /** Parse an OpenAPI 3 document into descriptors + validators. */
-export function openapi(doc: OpenApiDocument): OpenApiResult {
+export function openapi(doc: OpenApiDocument, options: OpenApiOptions = {}): OpenApiResult {
   const resolve = makeResolver(doc);
+  const problems: ContractProblem[] = [];
   const methods: Record<string, MethodDescriptor> = {};
   const validators: Record<string, SchemaValidator> = {};
 
@@ -101,8 +123,15 @@ export function openapi(doc: OpenApiDocument): OpenApiResult {
         idempotent: IDEMPOTENT.has(verb),
       });
       const schema = (hasBody ? bodySchema(op) : undefined) ?? paramSchema(op);
-      validators[id] = schema ? compileValidator(schema, resolve) : () => ({});
+      validators[id] = schema
+        ? compileValidator(schema, resolve, (p) => problems.push({ ...p, operation: id }))
+        : () => ({});
     }
+  }
+  if (problems.length) {
+    const err = new ContractError(problems);
+    if (options.strict) throw err;
+    console.warn(err.message);
   }
 
   return {
@@ -113,6 +142,7 @@ export function openapi(doc: OpenApiDocument): OpenApiResult {
       return m;
     },
     validator: (id) => validators[id] ?? (() => ({})),
+    problems,
   };
 }
 
@@ -122,8 +152,8 @@ export interface OpenApiClient extends OpenApiResult {
 }
 
 /** Bind an OpenAPI document to a transport → a typed, validated client over any adapter. */
-export function openapiClient(doc: OpenApiDocument, transport: Transport): OpenApiClient {
-  const r = openapi(doc);
+export function openapiClient(doc: OpenApiDocument, transport: Transport, options?: OpenApiOptions): OpenApiClient {
+  const r = openapi(doc, options);
   return {
     ...r,
     // Descriptors in the map are MethodDescriptor<unknown,unknown>; the caller names
