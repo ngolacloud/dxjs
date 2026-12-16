@@ -61,7 +61,10 @@ export interface Route {
   component?: Component<RouteContext>;
   /** …or a lazy one for code-splitting. */
   load?: () => Promise<{ default: Component<RouteContext> }>;
-  /** Run on activation; its result is exposed as `ctx.data()` (reactive). */
+  /** Runs once every guard of the matched chain has let the navigation through
+   *  (never for a blocked or redirected route — ADR 0021); its result is exposed
+   *  as `ctx.data()` and its failure as `ctx.error()` (reactive). Loaders of the
+   *  chain start together. A guard therefore cannot read `ctx.data()`. */
   loader?: (ctx: RouteContext) => unknown | Promise<unknown>;
   guard?: Guard;
   /** Child routes, mounted into this route's `Outlet()` (makes it a layout). */
@@ -188,20 +191,31 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   const matchesSig = signal<MatchLevel[]>([]);
   const errorSig = signal<unknown>(undefined);
 
-  function buildLevels(c: Compiled, m: RegExpExecArray, pathname: string, query: URLSearchParams): MatchLevel[] {
+  // Builds the matched chain WITHOUT running anything; `load` starts the loaders.
+  // The caller runs the guards first and calls `load` only when every guard has
+  // let the navigation through: a blocked or redirected route fetches nothing
+  // (ADR 0021, F12).
+  function buildLevels(
+    c: Compiled,
+    m: RegExpExecArray,
+    pathname: string,
+    query: URLSearchParams,
+  ): { levels: MatchLevel[]; load: () => void } {
     const params: Record<string, string> = {};
     c.names.forEach((n, i) => {
       params[n] = safeDecode(m[i + 1] ?? "");
     });
-    return c.chain.map((route, i) => {
+    const loads: Array<() => void> = [];
+    const levels = c.chain.map((route, i) => {
       const data = signal<unknown>(undefined);
       const error = signal<unknown>(undefined);
       const ctx: RouteContext = { path: pathname, params, query, data: () => data(), error: () => error() };
-      // Loader runs on activation; its result flows into ctx.data() reactively, and
-      // its failure into ctx.error() — never swallowed into "no data".
-      if (route.loader) {
+      // The loader's result flows into ctx.data() reactively, and its failure into
+      // ctx.error() — never swallowed into "no data".
+      const loader = route.loader;
+      if (loader) loads.push(() => {
         try {
-          const out = route.loader(ctx);
+          const out = loader(ctx);
           if (out && typeof (out as Promise<unknown>).then === "function") {
             (out as Promise<unknown>).then((v) => data.set(v), (e) => error.set(e));
           } else {
@@ -210,11 +224,13 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
         } catch (e) {
           error.set(e);
         }
-      }
+      });
       const own = c.levelNames[i] ?? [];
       const key = route.path + "|" + own.map((n) => params[n]).join(",");
       return { route, ctx, key };
     });
+    // All loaders start together (in parallel), root first.
+    return { levels, load: () => loads.forEach((run) => run()) };
   }
 
   // Guards may redirect, and a redirect resolves again: two guards sending the user
@@ -228,7 +244,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     for (const c of compiled) {
       const m = c.re.exec(pathname);
       if (!m) continue;
-      const levels = buildLevels(c, m, pathname, query);
+      const { levels, load } = buildLevels(c, m, pathname, query);
       // Guards run root → leaf; the first to block/redirect wins.
       let blocked = false;
       for (const lvl of levels) {
@@ -250,6 +266,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
         }
       }
       if (blocked) break; // → fallback
+      load(); // every guard said yes: only now fetch
       matchesSig.set(levels);
       return;
     }
