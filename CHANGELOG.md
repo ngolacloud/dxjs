@@ -8,6 +8,13 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/dev`: `/@app/` no longer serves files through symlinks that leave the
+  app root (F26).** The L4 hardening re-checked the real path on `/@fs` only. On
+  its sibling route, a link inside the app root (`link.css` → any file) was
+  served, and so was a link to a dotfile inside the root (`alias.css` → `.env`).
+  Both now answer 403. A root that is itself reached through a symlink still
+  works.
+
 - **`@dxjs/dev`: editing a module without `accept()` no longer reloads the page
   forever (F27).** The reloaded page polled the HMR log from the start, was
   handed the very update that had reloaded it, and reloaded again. Measured in
