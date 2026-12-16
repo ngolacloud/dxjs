@@ -15,6 +15,7 @@ export {
   createRoot,
   setInspector,
   withoutInspector,
+  captureContext,
 } from "./graph.ts";
 
 export type { Signal, Accessor, EqualsFn, SignalOptions, InspectNode, DxInspector } from "./graph.ts";

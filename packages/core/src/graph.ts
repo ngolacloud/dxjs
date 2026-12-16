@@ -43,6 +43,7 @@ interface Scope {
   parent: Node | null; // enclosing owner at creation (for error-boundary walk)
   errorHandlers: Array<(err: unknown) => void> | null;
   ignored: boolean; // this node (and its descendants) are hidden from the inspector
+  context: ContextLink | null; // the provided values active when this node was created
 }
 
 interface Node extends Scope {
@@ -108,6 +109,59 @@ let batchDepth = 0;
 const queue: Node[] = [];
 let flushing = false;
 
+// --- dependency-injection context (bound to the owner tree) ----------------
+// `provide` prepends a link to an immutable chain; every node records the chain
+// active when it is created and reinstates it whenever it runs. So `inject`
+// inside a re-run — a list row added later, a branch shown later — reads what was
+// provided around the code that CREATED the computation, not whatever happens to
+// be on the call stack when a signal fires. Immutable links mean a snapshot is
+// just a pointer: nothing to copy, nothing to restore but the pointer.
+interface ContextLink {
+  readonly id: symbol;
+  readonly value: unknown;
+  readonly next: ContextLink | null;
+}
+let CurrentContext: ContextLink | null = null;
+
+/** @internal Run `fn` with `value` provided for the context `id` (see context.ts). */
+export function provideContext<R>(id: symbol, value: unknown, fn: () => R): R {
+  const prev = CurrentContext;
+  CurrentContext = { id, value, next: prev };
+  try {
+    return fn();
+  } finally {
+    CurrentContext = prev;
+  }
+}
+
+/** @internal The innermost value provided for `id`, or `missing`. */
+export function readContext(id: symbol, missing: unknown): unknown {
+  for (let l = CurrentContext; l; l = l.next) if (l.id === id) return l.value;
+  return missing;
+}
+
+/**
+ * Snapshot the provided context active right now. The returned function runs
+ * `fn` under that snapshot — `inject` reads it, and computations created inside
+ * capture it — then restores whatever was active before.
+ *
+ * Computations need none of this: they keep the context they were created under.
+ * Use it for work that resumes OUTSIDE the reactive graph and builds UI there: a
+ * promise callback (a lazy route's `import()`), a timer, a message handler.
+ */
+export function captureContext(): <T>(fn: () => T) => T {
+  const snapshot = CurrentContext;
+  return <T>(fn: () => T): T => {
+    const prev = CurrentContext;
+    CurrentContext = snapshot;
+    try {
+      return fn();
+    } finally {
+      CurrentContext = prev;
+    }
+  };
+}
+
 const identityFalse = (): boolean => false;
 
 function makeNode<T>(
@@ -139,6 +193,7 @@ function makeNode<T>(
     // Hidden from the inspector if created under withoutInspector, or if the
     // enclosing owner is itself hidden (so a whole subtree stays invisible).
     ignored: instrumentPaused || !!(CurrentScope && (CurrentScope as Node).ignored),
+    context: CurrentContext,
   };
 }
 
@@ -203,8 +258,10 @@ function update(node: Node): void {
   cleanupNode(node, false); // run cleanups + unlink old sources (keep the node)
   const prevListener = Listener;
   const prevScope = CurrentScope;
+  const prevContext = CurrentContext;
   Listener = node;
   CurrentScope = node;
+  CurrentContext = node.context;
   let result: unknown;
   let threw = false;
   let error: unknown;
@@ -216,6 +273,7 @@ function update(node: Node): void {
   } finally {
     Listener = prevListener;
     CurrentScope = prevScope;
+    CurrentContext = prevContext;
   }
   if (threw) {
     // A partial run may have created child nodes before throwing. Dispose them so
