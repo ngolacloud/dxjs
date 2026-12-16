@@ -8,6 +8,11 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/edge`: several `Set-Cookie` headers all reach the browser (F44).**
+  `nodeListener` copied the response headers with `setHeader`, which replaces, so
+  a session cookie and a CSRF cookie in one response arrived as the last one only.
+  They are now written as one list, which Node sends as separate header lines.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
