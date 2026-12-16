@@ -48,3 +48,39 @@ const user = (id: number) =>
 const u = query(client, ...user(7));   // in a component
 await client.prefetch(...user(8));     // anywhere else, the same definition
 ```
+
+## Mutations: writes, optimistic update and rollback
+
+`mutation()` declares a write. Its lifecycle is the one TanStack Query
+documents: `onMutate` runs first (apply the optimistic change, and return what
+the rollback needs), then `mutationFn`, then `onSuccess` or `onError`, then
+`onSettled`. Callbacks that return a promise are awaited.
+
+```ts
+import { mutation } from "@dxjs/query";
+
+const add = mutation(client, {
+  mutationFn: (t: Todo, { signal }) => api.post("/todos", t, { signal }),
+  onMutate: (t) => {
+    client.cancel(["todos"]); // a refetch on the wire must not overwrite what follows
+    const prev = client.getData<Todo[]>(["todos"]);
+    client.setData(["todos"], [...(prev ?? []), t]);
+    return { prev };
+  },
+  onError: (_err, _t, ctx) => client.setData(["todos"], ctx?.prev), // roll back
+  onSettled: () => client.invalidate(["todos"]),                   // then reconcile
+});
+
+add.mutate(todo);   // from a click handler; a failure lands in add.error()
+add.isPending();    // any call in flight
+add.data();         // the latest call's result
+await add.mutateAsync(todo); // rejects on failure
+```
+
+- **Never retried.** Repeating a write is the caller's decision.
+- **The latest call wins.** With two calls in flight, `data()` is the latest
+  call's result. An older call that settles later does not overwrite it.
+- **Session boundary.** After `client.clear()`, the `signal` the mutation got is
+  aborted and a call of the old session runs no callback: its rollback cannot
+  write the previous user's snapshot onto the new user's screen. The handle
+  shows nothing pending, no data and no error (ADR 0019).

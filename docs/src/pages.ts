@@ -653,7 +653,7 @@ const MigrationPage = component(() => html`
     mapRow("ErrorBoundary", "onError / errorBoundary", "Client (onError) and SSR (errorBoundary) boundaries."),
     mapRow("Suspense", "suspense()", "SSR streaming boundary (see Recipes)."),
     mapRow("react-router", "createRouter + Outlet", "Nested routes, shared layouts, typed loaders."),
-    mapRow("react-query", "@dxjs/query", "Cache, dedupe, SWR, invalidate."),
+    mapRow("react-query", "@dxjs/query", "Cache, dedupe, SWR, invalidate, mutations with rollback."),
   ])}
   ${p("The big mental shift: do NOT lift state to re-render. Put it in a signal; the one binding that reads it updates. A component body is a constructor, not a render function — it does not re-run.")}
 
