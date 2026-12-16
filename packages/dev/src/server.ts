@@ -243,11 +243,19 @@ export function createDevServer(options: DevServerOptions): DevServer {
     // sibling that shares the prefix (root `…/app` vs `…/app-x`) escape via an
     // encoded `..`. `isWithin` compares the relative path instead.
     if (!isWithin(abs, root)) return new Response("Forbidden", { status: 403, headers: headers() });
-    // Dotfiles / dot-directories (`.env`, `.git/…`) are never app assets.
-    if (relative(root, abs).split(/[/\\]/).some((seg) => seg.startsWith(".")))
+    // Re-check where the path really leads, as /@fs does (L4): a symlink inside the
+    // root can point anywhere, or at a dotfile the path above does not show (F26).
+    const realRoot = await realpath(root).catch(() => root);
+    const real = await realpath(abs).catch(() => abs);
+    if (!isWithin(real, realRoot)) return new Response("Forbidden", { status: 403, headers: headers() });
+    // Dotfiles / dot-directories (`.env`, `.git/…`) are never app assets — by the
+    // path asked for, and by the path it leads to.
+    const dotted = (from: string, to: string): boolean =>
+      relative(from, to).split(/[/\\]/).some((seg) => seg.startsWith("."));
+    if (dotted(root, abs) || dotted(realRoot, real))
       return new Response("Forbidden", { status: 403, headers: headers() });
     try {
-      const body = await readFile(abs);
+      const body = await readFile(real);
       const ext = extname(abs);
       return new Response(body, {
         status: 200,
@@ -264,6 +272,10 @@ export function createDevServer(options: DevServerOptions): DevServer {
       `<!doctype html>\n<html lang="en">\n<head>\n` +
       `  <meta charset="utf-8" />\n` +
       `  <meta name="viewport" content="width=device-width, initial-scale=1" />\n` +
+      // The HMR epoch this page was built at: the client polls from here, not from
+      // 0 — from 0, a reloaded page was handed the very update that reloaded it,
+      // and reloaded again, forever (F27). A <meta>, so the strict CSP holds.
+      `  <meta name="dx-hmr-epoch" content="${epoch}" />\n` +
       `  <title>${title}</title>${cssLinks}\n` +
       `</head>\n<body>\n  <div id="app"></div>\n` +
       `  <script type="module" src="/@fs${entryAbs}?v=${versionOf(entryAbs)}"></script>\n` +
