@@ -8,6 +8,25 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **A dead event stream is no longer silence (F91, ADR 0018).** `liveInvalidation`
+  swallowed every failure and every end, so the UI kept data no event would correct.
+  Its handle now has reactive `status` (`connecting`, `connected`, `reconnecting`,
+  `failed`, `closed`) and `error`, plus an `onError` option. A stream that fails or
+  ends is reopened with exponential backoff and jitter (`reconnect` option); a
+  failure no retry can fix (401, 403, 404, a malformed request) stops at `failed`
+  instead of looping; and each reopening revalidates every key the stream has
+  governed, because the events sent while it was down are lost. A subscription
+  created outside an owner now keeps reconnecting until `stop()` — it used to die
+  with its first error.
+
+- **`wsAdapter` stops claiming bidirectional streaming (N3, ADR 0018).** It reported
+  `caps.bidi: true`; the port has no bidirectional operation to call. It also buffers
+  at most `maxQueue` messages (default 1000) and fails the stream with an `overflow`
+  error past that, instead of growing without limit; and a close with any code but
+  1000/1005 now fails the stream with a kind (1008 → `forbidden`, 1011 → `server`,
+  1001/1012/1013 → `unavailable`, otherwise `network`) instead of ending it as if the
+  server had finished.
+
 - **Every transport error carries the same failure fields (ADR 0017).** `HttpError`,
   `ConnectError`, `GrpcError` and `TransportError` keep their fields and their `name`,
   and now also carry `kind` (protocol-neutral: `forbidden`, `rate-limit`,
