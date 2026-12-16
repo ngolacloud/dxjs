@@ -8,6 +8,18 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/dev`: editing a module without `accept()` no longer reloads the page
+  forever (F27).** The reloaded page polled the HMR log from the start, was
+  handed the very update that had reloaded it, and reloaded again. Measured in
+  Chromium: 199 loads in 3 s after one save, until the dev server restarted. The
+  page now carries the epoch it was served at (`<meta name="dx-hmr-epoch">`,
+  allowed by the strict CSP) and polls from there: one save, one reload.
+
+- **`@dxjs/dev`: a hot update that fails is reported (F29).** A syntax error made
+  the module request answer 500, the re-import rejected, and the client swallowed
+  it; the page kept the old code without a word from dxjs. It now logs
+  `[dxjs] hot update failed for <module>`, and the next save is applied as usual.
+
 - **`@dxjs/edge`: several `Set-Cookie` headers all reach the browser (F44).**
   `nodeListener` copied the response headers with `setHeader`, which replaces, so
   a session cookie and a CSRF cookie in one response arrived as the last one only.

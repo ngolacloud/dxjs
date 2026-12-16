@@ -253,6 +253,10 @@ export function createDevServer(options: DevServerOptions): DevServer {
       `<!doctype html>\n<html lang="en">\n<head>\n` +
       `  <meta charset="utf-8" />\n` +
       `  <meta name="viewport" content="width=device-width, initial-scale=1" />\n` +
+      // The HMR epoch this page was built at: the client polls from here, not from
+      // 0 — from 0, a reloaded page was handed the very update that reloaded it,
+      // and reloaded again, forever (F27). A <meta>, so the strict CSP holds.
+      `  <meta name="dx-hmr-epoch" content="${epoch}" />\n` +
       `  <title>${title}</title>${cssLinks}\n` +
       `</head>\n<body>\n  <div id="app"></div>\n` +
       `  <script type="module" src="/@fs${entryAbs}?v=${versionOf(entryAbs)}"></script>\n` +
