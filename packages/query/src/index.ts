@@ -459,3 +459,110 @@ export function mutation<V, R, C = unknown>(client: QueryClient, o: MutationOpti
     reset: () => untrack(() => write(st.peek().s, () => ({ data: undefined, error: undefined }))),
   };
 }
+
+/** The cached value of an infinite query: the pages held and the param of each. */
+export interface InfiniteData<T, P> {
+  pages: T[];
+  pageParams: P[];
+}
+
+export interface InfiniteQueryOptions<T, P> extends QueryOptions<InfiniteData<T, P>> {
+  /** The param of the first page (an offset, a cursor, a page number). */
+  initialPageParam: P;
+  /** The param of the page after `last`; `undefined` or `null` when there is none. */
+  getNextPageParam: (last: T, pages: T[]) => P | undefined | null;
+  /** Keep at most this many pages: the oldest are dropped, so a long scroll does
+   *  not hold every page it ever loaded. */
+  maxPages?: number;
+}
+
+/** The reactive handle {@link infiniteQuery} returns. */
+export interface InfiniteQuery<T, P> extends Query<InfiniteData<T, P>> {
+  /** The pages held, oldest first (empty until the first one loads). */
+  pages: Accessor<T[]>;
+  hasNextPage: Accessor<boolean>;
+  isFetchingNextPage: Accessor<boolean>;
+  /** Why the last `fetchNextPage` failed; cleared by the next attempt. */
+  nextPageError: Accessor<unknown>;
+  /** Load the next page and append it. Never rejects (the failure is
+   *  `nextPageError()`); does nothing without a next page or while a fetch of
+   *  this key is in flight. */
+  fetchNextPage(): Promise<void>;
+}
+
+/**
+ * Observe a list read page by page (Gate zero Q-02). The pages live in the cache
+ * under `key`, so `invalidate`, `clear()` and `gcTime` apply to them as to any
+ * query; a refetch reloads every page held, in order, from the first one held.
+ * A next page that arrives after the cached list changed (a refetch, an
+ * optimistic `setData`, `clear()`) is dropped instead of glued onto a stale list.
+ *
+ * ```ts
+ * const feed = infiniteQuery(client, ["feed"], ({ pageParam, signal }) => api.get(`/feed?cursor=${pageParam}`, { signal }), {
+ *   initialPageParam: "",
+ *   getNextPageParam: (last) => last.nextCursor,
+ *   maxPages: 10,
+ * });
+ * ```
+ */
+export function infiniteQuery<T, P>(
+  client: QueryClient,
+  key: QueryKey,
+  fetchPage: (ctx: QueryContext & { pageParam: P }) => Promise<T>,
+  options: InfiniteQueryOptions<T, P>,
+): InfiniteQuery<T, P> {
+  const { initialPageParam, getNextPageParam, maxPages = Infinity } = options;
+  const next = (d: InfiniteData<T, P> | undefined): P | undefined | null =>
+    d?.pages.length ? getNextPageParam(d.pages[d.pages.length - 1]!, d.pages) : undefined;
+  const keep = (pages: T[], pageParams: P[]): InfiniteData<T, P> =>
+    pages.length > maxPages ? { pages: pages.slice(-maxPages), pageParams: pageParams.slice(-maxPages) } : { pages, pageParams };
+
+  // A refetch reloads as many pages as are held, from the oldest one held.
+  const fetcher: Fetcher<InfiniteData<T, P>> = async (ctx) => {
+    const held = client.getData<InfiniteData<T, P>>(key);
+    const pages: T[] = [];
+    const pageParams: P[] = [];
+    let param: P | undefined | null = held?.pageParams.length ? held.pageParams[0] : initialPageParam;
+    for (let i = 0; i < Math.max(1, held?.pages.length ?? 0) && param != null; i++) {
+      pages.push(await fetchPage({ ...ctx, pageParam: param }));
+      pageParams.push(param);
+      param = getNextPageParam(pages[i]!, pages);
+    }
+    return keep(pages, pageParams);
+  };
+
+  const q = query(client, key, fetcher, options) as InfiniteQuery<T, P>;
+  const fetchingNext = signal(false);
+  const nextError = signal<unknown>(undefined);
+  let inFlight: Promise<void> | undefined;
+  q.pages = () => q.data()?.pages ?? [];
+  q.hasNextPage = () => next(q.data()) != null;
+  q.isFetchingNextPage = () => fetchingNext();
+  q.nextPageError = () => nextError();
+  q.fetchNextPage = () => {
+    const from = client.getData<InfiniteData<T, P>>(key);
+    const param = next(from);
+    if (inFlight || param == null || untrack(q.isFetching)) return inFlight ?? Promise.resolve();
+    const session = untrack(client._session);
+    untrack(() => {
+      fetchingNext.set(true);
+      nextError.set(undefined);
+    });
+    return (inFlight = fetchPage({ signal: session, key, pageParam: param })
+      .then(
+        (page) => {
+          // The list changed under us (a refetch, a setData, clear() of the
+          // session): this page belongs nowhere.
+          if (client.getData(key) === from) {
+            client.setData(key, keep([...from!.pages, page], [...from!.pageParams, param]));
+          }
+        },
+        (e) => void (session.aborted || untrack(() => nextError.set(e))),
+      )
+      .finally(() => {
+        inFlight = undefined;
+        untrack(() => fetchingNext.set(false));
+      }));
+  };
+  return q;
+}
