@@ -18,6 +18,8 @@
     "test:hmr": "node --conditions=development --test e2e/hmr/hmr.test.mjs",
     "typecheck:consumer": "node scripts/build.mjs && tsc -p e2e/consumer/tsconfig.json",
     "test:csp": "node scripts/build.mjs && node --test e2e/csp/csp.test.mjs",
+    "test:tarball": "node scripts/build.mjs && node --test e2e/tarball/tarball.test.mjs",
+    "bench:list": "node scripts/bench/list.mjs",
     "test:csp:chrome": "node scripts/build.mjs && DXJS_PW_CHANNEL=chrome node --test e2e/csp/csp.test.mjs",
     "gate:no-eval": "node scripts/no-eval-gate.mjs",
     "gate:size": "node scripts/size.mjs",
