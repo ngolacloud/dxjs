@@ -8,6 +8,18 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **Router: guards that redirect to each other no longer crash the app (S-03).**
+  A redirect resolved the route again synchronously, so two guards sending the
+  user to each other, or one sending to its own path, recursed until
+  `RangeError: Maximum call stack size exceeded`. Each navigation now stops after
+  10 redirects, lands on the `fallback` (or shows nothing), and says why on the new
+  `router.error()`.
+
+- **Router: a failing loader is visible (S-03).** A loader that rejected, a 403
+  for instance, was turned into `data() === undefined`, so the screen could not
+  tell "forbidden" from "loading" or "empty". A loader that threw synchronously
+  broke the navigation. Both now land on the new `ctx.error()`.
+
 - **`clear()` no longer leaves the previous user on screen (F98, ADR 0019).** It
   emptied the cache but left mounted queries holding the old entries: they kept the
   old data for good, and neither `invalidate` nor `setData` reached them. A request
