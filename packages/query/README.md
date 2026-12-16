@@ -28,3 +28,23 @@ client.clear();                        // the session ended (logout, tenant swit
   fetcher received), drops answers that arrive afterwards, forgets every cached
   value, and refetches the keys still on screen. Nothing of the previous user
   outlives it (ADR 0019).
+
+## One key, one resource: define it once
+
+A key names the data, so every variable the fetcher depends on belongs in the
+key, and two places must not load the same key with different fetchers. When
+they do, the last one to mount loads the data for everyone. Define key, fetcher
+and options together, and take the fetcher's variables from the key it receives
+([ADR 0022](../../docs/adr/0022-query-one-key-one-resource.md)):
+
+```ts
+import { queryOptions, query } from "@dxjs/query";
+
+const user = (id: number) =>
+  queryOptions(["user", id], ({ key, signal }) => api.get(`/users/${key[1]}`, { signal }), {
+    staleTime: 30_000,
+  });
+
+const u = query(client, ...user(7));   // in a component
+await client.prefetch(...user(8));     // anywhere else, the same definition
+```

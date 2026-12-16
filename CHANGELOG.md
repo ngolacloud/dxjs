@@ -110,6 +110,15 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`queryOptions(key, fetcher, options)` in `@dxjs/query`, and the fetcher receives
+  its `key` (F97, ADR 0022).** One key names one resource. TanStack Query and SWR
+  both document that every variable a fetcher uses belongs in its key. Two places
+  that wrote the same key with different fetchers made the last one to mount load
+  the data for everyone. Define the query once and spread it everywhere:
+  `query(client, ...user(7))`, `client.prefetch(...user(8))`. The fetcher now gets
+  `{ signal, key }`, so its variables come from the key. Fetchers that take no
+  argument still work.
+
 - **`captureContext()`** (`@dxjs/core`, re-exported by `@dxjs/component`) snapshots
   the provided context and returns a function that runs code under it. Computations
   need nothing of the kind — they keep their context — but work that resumes outside
