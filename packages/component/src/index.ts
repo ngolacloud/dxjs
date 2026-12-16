@@ -63,6 +63,8 @@ export { defineElement, type DefineElementOptions, type ElementProps } from "./e
 export {
   createRouter,
   Outlet,
+  href,
+  type PathParams,
   type Router,
   type Route,
   type RouteContext,

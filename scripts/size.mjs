@@ -26,7 +26,13 @@ const BUDGETS = [
   // 10 000 went from 10 000 insertions to 2.
   { name: "@dxjs/dom", entry: "packages/dom/src/index.ts", budget: 3456 },
   { name: "@dxjs/jsx", entry: "packages/jsx/src/index.ts", budget: 1024 },
-  { name: "@dxjs/component", entry: "packages/component/src/index.ts", budget: 2560 },
+  // 2688 (was 2560): two router features that each fit alone no longer fit
+  // together. F14 (#56) made a navigation that does not land say why, measured at
+  // +36 B over the 2449 B base; RT-04 (#63) added href()/PathParams and its author
+  // had already simplified joinPath, flatten and compile()'s special case to land
+  // at 2548/2560. Stacked, they measure 2586 B. Raising by one 128 B step rather
+  // than undoing work that is already as small as its tests allow.
+  { name: "@dxjs/component", entry: "packages/component/src/index.ts", budget: 2688 },
   // 3200 (was 3072): the security-audit hardening added per-sink guards to the SSR
   // string renderer and hydration — URL-scheme sanitising (H1), dropping inline on*
   // (M1) and raw-HTML .prop (M2). ~40 B gzipped, deliberately not obfuscated.

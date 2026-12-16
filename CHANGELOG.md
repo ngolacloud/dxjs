@@ -353,6 +353,19 @@ all `@dxjs/*` packages share one version line.
   while a refetch of the key is in flight. After `clear()`, the old session's
   request is aborted and its failure shows nowhere (ADR 0019).
 
+- **Typed route paths: `href()`, `PathParams<P>` and `RouteContext<P>`**
+  (RT-04). `href("/users/:id", { id })` builds a URL from a route pattern. Each
+  value is encoded, so a user-supplied id cannot add a path segment, a query or
+  a fragment, and the router reads back exactly the value that went in. `*`
+  takes `rest`, which keeps its slashes. The types reject a missing param, a
+  param the pattern does not have, a non-string value, and params on a pattern
+  that has none. In plain JS, a missing param throws instead of writing
+  "undefined" into the URL. `PathParams<"/orgs/:org/files/*">` is
+  `{ org: string; rest: string }`, and `component<RouteContext<P>>` declares the
+  params a page reads. A new gate, `npm run gate:router-types` (part of
+  `check`), compiles a positive fixture and a negative one whose every line
+  must stay a type error.
+
 - **Async router guards** (RT-02, ADR 0027). A guard may return a promise of
   `true`, `false` or a path. The screen that was there stays until the guard
   answers, and `router.pending()` is true meanwhile. Guards are still asked root
