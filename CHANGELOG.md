@@ -27,6 +27,20 @@ all `@dxjs/*` packages share one version line.
   A plain callback (an event handler, a timer) is still outside the tree — read
   `inject` at the top of the component, as the docs say, or use `captureContext`.
 
+- **A keyed `list()` moves only the rows whose place changed (Gate zero N2).** Every
+  update re-inserted every row: swapping two rows of 10 000 meant 10 000
+  insertions and 10 000 removals in the DOM, removing one row meant 9 999. Now the
+  rows whose old positions already form the longest increasing run stay where they
+  are, and only the rest move. Measured in Chromium on 10 000 rows
+  (`npm run bench:list`): a swap makes 2 insertions and 2 removals; removing one
+  row moves nothing; appending 1 000 inserts those 1 000 and nothing else. The
+  dom budget goes from 3200 to 3456 B (measured 3353).
+
+- **A duplicate key in `list()` no longer moves its row around silently.** Two
+  items with one key shared one row, which ended up at the position of the last
+  of them. Now the first item is shown, the others are left out, and
+  `console.warn` names the key.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
@@ -201,6 +215,36 @@ all `@dxjs/*` packages share one version line.
   cannot be both text on the dark tints and a fill under white text. Splitting text and fill
   colours there is a later change (today `--dx-neg` reads 3.57:1 and `--dx-info` 4.23:1 on
   their dark tints).
+
+### Tooling
+
+- **Release tarballs are proven the way a consumer gets them.** `npm run test:tarball`
+  packs every package as `release.yml` does, installs the tarballs into a fresh
+  directory outside the repository with the `@dxjs` scope pointed at a registry that
+  refuses, and checks that each package came from its own tarball (same integrity),
+  that every path in its `exports` map exists, that a bare import in Node lands on
+  `dist/`, that a strict TypeScript consumer typechecks, and that an app bundled from
+  those packages runs in Chromium under a strict CSP. `e2e/consumer` only ever saw the
+  workspace symlinks. It runs in the `browser` CI job.
+
+  It also records why the scope matters: installing **one** tarball on its own makes
+  npm look up the `@dxjs` packages it pins in the registry, and on npmjs.com that
+  scope belongs to someone else (`@dxjs/core` 1.0.1–2.0.9 exist there; `@dxjs/dom`
+  and `@dxjs/ui` are unclaimed). Install the release's tarballs together.
+
+- **Every package has a size budget, or a written reason not to.** `gate:size` covered
+  15 of the 24 packages; `stream`, `devtools`, `i18n`, `k8s`, `logs`, `terminal` and
+  `shell` now have budgets (measured size + ~30%), `charts` and `dev` are exempt with
+  the reason printed, and a package that is neither fails the gate. The gate also
+  measures an app with its whole `@dxjs` closure, tree-shaken — the counter app is
+  3.5 KB gzip against a 4 KB budget — because per-package sizes leave out what an
+  app actually pays for its dependencies.
+
+- **`npm run bench:list`** times a 10 000-row keyed `list()` in Chromium (create,
+  update every tenth row, swap two rows, remove one, append 1 000, clear) and counts
+  the DOM nodes each operation adds and removes. The counts are independent of the
+  machine: today swapping two rows re-inserts all 10 000, which is the baseline the
+  coming `list()` change is measured against. Not run in CI.
 
 ### Docs
 
