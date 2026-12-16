@@ -67,4 +67,5 @@ Three measured problems in the streaming path:
   the failure was measured).
 - Cursor-based replay (`Last-Event-ID`, `resourceVersion`) for this path, which would
   replace the blanket revalidation with a precise one when the server supports it.
-- A ticket-based WebSocket authentication adapter (R-05).
+- A ticket-based WebSocket authentication (R-05) — since added as the `ticket`
+  option of `wsAdapter`; see the CHANGELOG.

@@ -110,6 +110,21 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
+  Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
+  option sent the long-lived token as the first frame, which leaves an
+  unauthenticated socket open until the server reads it. With `ticket`, the adapter
+  asks for a single-use ticket over a channel that is already authenticated (for
+  example `POST /ws-ticket` through the REST client). It does so on every
+  connection, reconnections included, and puts the ticket in the handshake URL
+  (`?ticket=…`, renamed with `ticketParam`), so the server can refuse at the
+  upgrade. The long-lived token never travels on the socket nor in a URL.
+  - A refused ticket fails the stream with that channel's own error, so a 401
+    stays `unauthorized` and `liveInvalidation` stops instead of looping.
+  - An empty ticket is a failure.
+  - An abort during the ticket request opens no socket.
+  - `ticket` and `auth` together are refused when the adapter is configured.
+
 - **`queryOptions(key, fetcher, options)` in `@dxjs/query`, and the fetcher receives
   its `key` (F97, ADR 0022).** One key names one resource. TanStack Query and SWR
   both document that every variable a fetcher uses belongs in its key. Two places
