@@ -8,6 +8,11 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/edge`: several `Set-Cookie` headers all reach the browser (F44).**
+  `nodeListener` copied the response headers with `setHeader`, which replaces, so
+  a session cookie and a CSRF cookie in one response arrived as the last one only.
+  They are now written as one list, which Node sends as separate header lines.
+
 - **`@dxjs/k8s`: the initial LIST gets the guard the watch has (F124, F125, F126).**
   The watch path skipped malformed events, but `reset()` threw on the first one
   (`reset([{}])`). An event with a uid and no name was accepted, and then
