@@ -8,8 +8,17 @@
 
 import { signal, computed, untrack, type Accessor } from "@dxjs/core";
 
-export type FieldErrors<V> = Partial<Record<keyof V, string>>;
+/**
+ * Validation messages keyed by field path. A top-level field is its own name; a
+ * nested value is its whole path joined by dots (`linhas.0.nome`); an error that
+ * belongs to no field sits under {@link FORM_ERROR}.
+ */
+export type FieldErrors<V> = Partial<Record<keyof V, string>> & { [path: string]: string | undefined };
 export type Validator<V> = (values: V) => FieldErrors<V>;
+
+/** The key of the error that belongs to the whole form, not to one field: a
+ *  cross-field rule such as "the passwords do not match" (ADR 0023). */
+export const FORM_ERROR = "";
 
 export interface FieldBinding<T> {
   value: Accessor<T>;
@@ -26,7 +35,11 @@ export interface Form<V extends Record<string, unknown>> {
   setValue<K extends keyof V>(name: K, value: V[K]): void;
   /** Reactive validation errors (empty when valid). */
   errors: Accessor<FieldErrors<V>>;
-  error<K extends keyof V>(name: K): Accessor<string | undefined>;
+  /** The field's own error, else the first error nested under it: `error("linhas")`
+   *  shows `linhas.0.nome`. A whole path (`"linhas.0.nome"`) reads just that one. */
+  error<K extends keyof V>(name: K | `${K & string}.${string}`): Accessor<string | undefined>;
+  /** The error that belongs to no field ({@link FORM_ERROR}); it keeps the form invalid. */
+  formError: Accessor<string | undefined>;
   touched<K extends keyof V>(name: K): Accessor<boolean>;
   /** True once any value differs from the initial values. */
   dirty: Accessor<boolean>;
@@ -70,7 +83,15 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     value: (name) => () => values()[name],
     setValue,
     errors,
-    error: (name) => () => errors()[name],
+    error: (name) => () => {
+      const all = errors();
+      const own = all[name as string];
+      if (own !== undefined) return own;
+      const prefix = `${name as string}.`;
+      for (const path in all) if (path.startsWith(prefix) && all[path] !== undefined) return all[path];
+      return undefined;
+    },
+    formError: () => errors()[FORM_ERROR],
     touched: (name) => () => !!touchedMap()[name as string],
     dirty,
     isValid,
@@ -102,18 +123,23 @@ export interface ZodLike<V> {
 }
 
 /**
- * Adapt a zod (or zod-like) schema into a {@link Validator}: the first issue per
- * top-level field becomes that field's message.
+ * Adapt a zod (or zod-like) schema into a {@link Validator}. Each issue keeps its
+ * whole path as the key (`["linhas", 0, "nome"]` → `"linhas.0.nome"`), the first
+ * issue per path wins, and an issue that names no field — an empty path, as a
+ * schema-level `refine` gives, or one that starts at an index — becomes the form's
+ * error ({@link FORM_ERROR}), so it blocks the submit and can be shown (ADR 0023).
  */
 export function zodValidate<V extends Record<string, unknown>>(schema: ZodLike<V>): Validator<V> {
   return (values: V): FieldErrors<V> => {
     const result = schema.safeParse(values);
     if (result.success || !result.error) return {};
-    const errors: FieldErrors<V> = {};
+    const errors: Record<string, string> = {};
     for (const issue of result.error.issues) {
-      const key = issue.path[0] as keyof V | undefined;
-      if (key !== undefined && errors[key] === undefined) errors[key] = issue.message;
+      // Object keys reach zod as strings, so a leading number names no field.
+      const named = issue.path.length > 0 && typeof issue.path[0] === "string";
+      const key = named ? issue.path.join(".") : FORM_ERROR;
+      if (errors[key] === undefined) errors[key] = issue.message;
     }
-    return errors;
+    return errors as FieldErrors<V>;
   };
 }

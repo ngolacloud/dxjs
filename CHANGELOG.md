@@ -8,6 +8,22 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`zodValidate` no longer swallows a schema-level `refine`, and a nested
+  error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
+  was dropped: the form said it was valid and `handleSubmit` sent the data the
+  schema had rejected. It is now the form's own error, read with `formError()`
+  (key `FORM_ERROR`). It keeps `isValid` false, so the submit is blocked. A path
+  that starts at an index is treated the same way, because it cannot name a
+  field. It used to block the submit under a key no field read, so nothing was
+  shown.
+
+  Nested issues keep their whole path (`linhas.0.nome`), so each line of a list
+  keeps its own message. `error("linhas")` returns the field's own error, else
+  the first one under `linhas.`. A whole path can be read on its own.
+
+  **Behaviour change:** `errors().linhas` no longer holds a nested message.
+  Read `error("linhas")()`, which still returns it.
+
 - **`@dxjs/dev` works when installed as a dependency (F28).** The `/@fs` root was
   three directories above the server's own file. That is the repository when
   running from `packages/dev/src`, but `<project>/node_modules` when running from
