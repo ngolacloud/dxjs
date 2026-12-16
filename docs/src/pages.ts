@@ -566,7 +566,7 @@ html\`<input @input=\${f.field("email").onInput}
           <span class="demo-out">${() => result()}</span>
         </div>
       </form>`,
-      note: "errors/isValid/dirty are computeds over the field signals; validate with a plain function or adapt a zod schema via zodValidate (no zod dependency).",
+      note: "errors/isValid/dirty are computeds over the field signals; validate with a plain function or adapt a zod schema via zodValidate (no zod dependency). A nested issue keeps its whole path (linhas.0.nome) and error(\"linhas\") shows the first one; a refine with no path is the form's own error, formError(), and blocks the submit.",
     })}
   `;
 });
