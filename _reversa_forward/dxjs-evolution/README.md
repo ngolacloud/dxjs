@@ -175,34 +175,44 @@ requisito → teste que falha → alteração mínima → positivos e negativos 
 4. **ADR 0005 — Scope de publicação** (I-10). Ou um scope próprio no npm, ou um registry controlado, ou continuar só com tarballs. Mudar de scope é *breaking* para os consumidores (delonix-ui, seiva-console).
 5. **ADR 0006 — Orçamentos de tamanho** (I-0). Decide entre um orçamento do fecho por app e a subida justificada de `server`/`dom`, que estão a 99 % e 97 %.
 
-## 7b. Estado da execução (2026-12-16, noite)
+## 7b. Estado da execução (2026-12-16, noite: tudo fundido na `develop`)
 
 Os números de ADR mudaram: os ADRs 0002–0016 já existiam como retroactivos em
 `_reversa_sdd/adrs/`, por isso as decisões novas começam no **0017** (`docs/adr/`).
 As propostas 0002–0006 acima ficam substituídas pela tabela abaixo. O 0005
 (scope) e o 0006 (orçamentos) continuam por decidir.
 
-| PR | Base | Incremento | Fecha | ADR | Estado medido |
+| PR | Base original | Incremento | Fecha | ADR | Estado medido |
 |---|---|---|---|---|---|
-| #34 | `develop` | I-0 harness (tarballs, orçamentos dos 24, bench) | D-01, PF-01, PF-02, PF-04 | — | CI verde |
-| #39 | #34 | I-6 lista com movimentos mínimos | PF-03, N2 | — | troca 10 000→2 mutações, 241→27 ms |
-| #35 | `develop` | I-1 contexto na owner tree | A-01, N1 | — | CI verde |
-| #36 | #35 | I-2 modelo de erro único, retry com jitter e Retry-After | T-03, T-04, S-05 (F43), T-08 (F89, F90), N4 | 0017 | CI verde |
-| #37 | #36 | I-3 capacidades honestas, fila limitada, `liveInvalidation` | T-01, R-02, R-04, N3, F91 | 0018 | CI verde |
-| #38 | #37 | I-4 `clear()` como fronteira de sessão | S-01 (query), Q-04, F98 | 0019 | CI verde |
-| #40 | `develop` | I-5a patterns OpenAPI num subconjunto limitado | T-05, F67, N5 | 0020 | CI verde |
-| #41 | `develop` | guarda do LIST no k8s | S-06, F124–F126 | — | CI verde |
-| #42 | `develop` | vários `Set-Cookie` no edge | S-05 (F44) | — | CI verde |
-| #43 | `develop` | HMR sem ciclo de reload, falha visível | DX-04 (F27, F29) | — | CI verde; 199→1 reload |
-| #44 | `develop` | `/@app/` com realpath | DX-04 (F26) | — | CI verde |
-| #45 | `develop` | dev instalado como dependência | DX-04 (F28) | — | CI verde |
-| #46 | #37 | ticket curto para o WebSocket | R-05 | — | CI verde |
-| #47 | `develop` | router: ciclo de redirecções e erro do loader | S-03 (parte) | — | CI verde; antes `RangeError` |
-| #48 | #47 | router: guardas antes dos loaders | E10 | 0021 | CI verde; 4 testes vermelhos antes |
-| #49 | #38 | `queryOptions` e a chave no contexto do fetcher | E7 (F97) | 0022 | CI verde |
-| #50 | `develop` | forms: caminho completo e erro do formulário | E8 (F130, F131) | 0023 | CI verde; muda `errors()` aninhado |
+| #34 | `develop` | I-0 harness (tarballs, orçamentos dos 24, bench) | D-01, PF-01, PF-02, PF-04 | — | FUNDIDO na `develop` (0eb19bd); CI verde |
+| #39 | #34 | I-6 lista com movimentos mínimos | PF-03, N2 | — | FUNDIDO na `develop` (1f37e20); troca 10 000→2 mutações, 241→27 ms |
+| #35 | `develop` | I-1 contexto na owner tree | A-01, N1 | — | FUNDIDO na `develop` (86c2596); CI verde |
+| #36 | #35 | I-2 modelo de erro único, retry com jitter e Retry-After | T-03, T-04, S-05 (F43), T-08 (F89, F90), N4 | 0017 | FUNDIDO na `develop` (ca989c5); CI verde |
+| #37 | #36 | I-3 capacidades honestas, fila limitada, `liveInvalidation` | T-01, R-02, R-04, N3, F91 | 0018 | FUNDIDO na `develop` (12cc525); CI verde |
+| #38 | #37 | I-4 `clear()` como fronteira de sessão | S-01 (query), Q-04, F98 | 0019 | FUNDIDO na `develop` (0aa1576); CI verde |
+| #40 | `develop` | I-5a patterns OpenAPI num subconjunto limitado | T-05, F67, N5 | 0020 | FUNDIDO na `develop` (18546a7); CI verde |
+| #41 | `develop` | guarda do LIST no k8s | S-06, F124–F126 | — | FUNDIDO na `develop` (e88cfe2); CI verde |
+| #42 | `develop` | vários `Set-Cookie` no edge | S-05 (F44) | — | FUNDIDO na `develop` (645396b); CI verde |
+| #43 | `develop` | HMR sem ciclo de reload, falha visível | DX-04 (F27, F29) | — | FUNDIDO na `develop` (b1866e4); CI verde; 199→1 reload |
+| #44 | `develop` | `/@app/` com realpath | DX-04 (F26) | — | FUNDIDO na `develop` (e5b7d9f); CI verde |
+| #45 | `develop` | dev instalado como dependência | DX-04 (F28) | — | FUNDIDO na `develop` (f118a6d); CI verde |
+| #46 | #37 | ticket curto para o WebSocket | R-05 | — | FUNDIDO na `develop` (af8ebfb); CI verde |
+| #47 | `develop` | router: ciclo de redirecções e erro do loader | S-03 (parte) | — | FUNDIDO na `develop` (73abf2d); CI verde; antes `RangeError` |
+| #48 | #47 | router: guardas antes dos loaders | E10 | 0021 | FUNDIDO na `develop` (54d04e5); CI verde; 4 testes vermelhos antes |
+| #49 | #38 | `queryOptions` e a chave no contexto do fetcher | E7 (F97) | 0022 | FUNDIDO na `develop` (90430f6); CI verde |
+| #50 | `develop` | forms: caminho completo e erro do formulário | E8 (F130, F131) | 0023 | FUNDIDO na `develop` (118e961); CI verde; muda `errors()` aninhado |
 
-**Integração medida.** Os 13 ramos fundidos por ordem numa worktree descartável
+**Fusão (2026-12-16, noite).** O dono mandou fundir pela ordem: #34, #39, #35, #36, #37, #38, #49, #46, #47, #48, #40, #41, #42, #43, #44, #45 e #50. Todos foram fundidos por commit de merge. Antes de cada fusão:
+
+- a base do PR passou a ser a `develop`;
+- a `develop` foi fundida no ramo, com o `CHANGELOG.md` resolvido por união e com a linha em branco reposta entre entradas;
+- o check correu localmente e o CI ficou verde.
+
+O `test:hmr` também correu no #43, no #44 e no #45.
+
+Uma falha intermitente apareceu pelo caminho. No CI do #40, o teste `stop() during the backoff` (do #37) viu `opens 2 !== 1`. A causa está no próprio teste: a espera do backoff é sorteada entre 0 e 199 ms, e a reabertura ganhou a corrida num runner ocupado. O #51 torna-o determinístico e está **por fundir (decisão do dono)**. Para o #40, voltou a correr só o job que falhou.
+
+**Integração medida antes da fusão.** Os 13 ramos fundidos por ordem numa worktree descartável
 deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo ponto
 (o conflito resolve-se por união). A árvore integrada passa:
 
