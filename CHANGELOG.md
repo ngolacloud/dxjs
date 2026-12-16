@@ -8,6 +8,25 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **Context follows the owner tree, so a component built later gets the provider,
+  not the default.** `provide`/`inject` read a global stack that only existed while
+  `provide`'s function was running. Anything built after that — a row a `list()`
+  gains, a branch a condition shows, a route a lazy `import()` mounts — ran with
+  the stack empty and silently received the context's **default**, even in the
+  documented pattern `provide(Api, client, () => mount(App, host, {}))`. In a
+  console that provides the tenant or the API client this way, a late row talked to
+  the default client. Measured before the fix: a list that grows from `[1]` to
+  `[1, 2, 3]` under `provide(Tenant, "luanda", …)` rendered
+  `1:luanda 2:DEFAULT 3:DEFAULT`.
+
+  Every effect, computed and root now records the provided values active when it
+  is created and reinstates them each time it runs; the router resumes a lazy
+  route under the outlet's context. The public API is unchanged, and so is
+  everything that already worked: code that read `inject` during the first render
+  reads the same value. What changes is that later builds stop seeing the default.
+  A plain callback (an event handler, a timer) is still outside the tree — read
+  `inject` at the top of the component, as the docs say, or use `captureContext`.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
@@ -20,6 +39,12 @@ all `@dxjs/*` packages share one version line.
   passing both did nothing useful until now.
 
 ### Added
+
+- **`captureContext()`** (`@dxjs/core`, re-exported by `@dxjs/component`) snapshots
+  the provided context and returns a function that runs code under it. Computations
+  need nothing of the kind — they keep their context — but work that resumes outside
+  the graph and builds UI there (a promise callback, a timer, a socket message) does;
+  the router uses it for lazy routes.
 
 - **`appShell` has a second shape: a full-width header.** `header: "full-width"`
   lifts the top bar out of `.dx-main` and makes it a child of the grid, so it
