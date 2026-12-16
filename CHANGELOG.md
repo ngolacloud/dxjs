@@ -8,6 +8,14 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/dev` works when installed as a dependency (F28).** The `/@fs` root was
+  three directories above the server's own file. That is the repository when
+  running from `packages/dev/src`, but `<project>/node_modules` when running from
+  `<project>/node_modules/@dxjs/dev/dist`. The server refused the app it was
+  started for (403) and served the dependencies, so the published `dxdev` bin
+  could not work. Installed, the root is now the project: the path before the
+  first `node_modules`.
+
 - **`@dxjs/dev`: `/@app/` no longer serves files through symlinks that leave the
   app root (F26).** The L4 hardening re-checked the real path on `/@fs` only. On
   its sibling route, a link inside the app root (`link.css` → any file) was
