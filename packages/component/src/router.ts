@@ -50,6 +50,10 @@ export interface RouteContext {
   query: URLSearchParams;
   data: Accessor<unknown>;
   error: Accessor<unknown>;
+  /** Aborted when this level leaves the screen — the user navigated elsewhere, a
+   *  guard blocked, the router was disposed — so a slow loader can cancel its
+   *  fetch (RT-03). A level the outlet keeps mounted keeps it live. */
+  signal: AbortSignal;
 }
 
 /** A guard returns true (allow), false (block), or a path string (redirect). */
@@ -190,6 +194,13 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   });
   const matchesSig = signal<MatchLevel[]>([]);
   const errorSig = signal<unknown>(undefined);
+  // Each level's AbortController, kept off the public MatchLevel shape.
+  const ctls = new WeakMap<MatchLevel, AbortController>();
+  // Swap the chain on screen, aborting every level that leaves it (RT-03).
+  const commit = (next: MatchLevel[]): void => {
+    for (const l of matchesSig.peek()) if (!next.includes(l)) ctls.get(l)?.abort();
+    matchesSig.set(next);
+  };
 
   // Builds the matched chain WITHOUT running anything; `load` starts the loaders.
   // The caller runs the guards first and calls `load` only when every guard has
@@ -209,7 +220,8 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     const levels = c.chain.map((route, i) => {
       const data = signal<unknown>(undefined);
       const error = signal<unknown>(undefined);
-      const ctx: RouteContext = { path: pathname, params, query, data: () => data(), error: () => error() };
+      const ctl = new AbortController();
+      const ctx: RouteContext = { path: pathname, params, query, data: () => data(), error: () => error(), signal: ctl.signal };
       // The loader's result flows into ctx.data() reactively, and its failure into
       // ctx.error() — never swallowed into "no data".
       const loader = route.loader;
@@ -217,7 +229,8 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
         try {
           const out = loader(ctx);
           if (out && typeof (out as Promise<unknown>).then === "function") {
-            (out as Promise<unknown>).then((v) => data.set(v), (e) => error.set(e));
+            // A rejection caused by our own abort is a cancel, not a failure to show.
+            (out as Promise<unknown>).then((v) => data.set(v), (e) => ctl.signal.aborted || error.set(e));
           } else {
             data.set(out);
           }
@@ -227,7 +240,9 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       });
       const own = c.levelNames[i] ?? [];
       const key = route.path + "|" + own.map((n) => params[n]).join(",");
-      return { route, ctx, key };
+      const level: MatchLevel = { route, ctx, key };
+      ctls.set(level, ctl);
+      return level;
     });
     // The loaders from level `from` down start together (in parallel), root first.
     return { levels, load: (from) => loads.forEach((run, i) => i >= from && run?.()) };
@@ -273,13 +288,13 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       let kept = 0;
       while (kept < levels.length && held[kept]?.key === levels[kept]!.key) levels[kept] = held[kept]!, kept++;
       load(kept); // every guard said yes: only now fetch
-      matchesSig.set(levels);
+      commit(levels);
       return;
     }
     if (options.fallback && pathname !== options.fallback) {
       go(options.fallback, true, hops + 1);
     } else {
-      matchesSig.set([]);
+      commit([]);
     }
   };
 
@@ -356,6 +371,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     outlet,
     dispose() {
       if (win) win.removeEventListener("popstate", onPop);
+      commit([]);
     },
   };
 }

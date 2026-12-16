@@ -210,6 +210,13 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **A route loader can cancel its fetch: `ctx.signal` (RT-03).** It aborts when the
+  level leaves the screen: the user navigated elsewhere before a slow loader came
+  back, a guard blocked the next navigation, or the router was disposed. A level
+  the outlet keeps mounted, such as a shared layout, keeps its signal live. Pass
+  it on (`fetch(url, { signal: ctx.signal })`). A rejection caused by that abort
+  is a cancel, so it is not written to `ctx.error()`.
+
 - **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
   Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
   option sent the long-lived token as the first frame, which leaves an
