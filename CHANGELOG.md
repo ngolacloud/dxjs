@@ -8,6 +8,14 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **Router: guards run before loaders (F12, ADR 0021).** Every loader of the
+  matched chain ran while the route was being matched, before any guard was asked.
+  A route the guard blocked or redirected had already fired its data request. Now
+  the guards run root to leaf first, and the loaders start, all together, only when
+  every guard has let the navigation through. This is the order of TanStack
+  Router, React Router and Vue Router. A guard can therefore no longer read
+  `ctx.data()`.
+
 - **Router: guards that redirect to each other no longer crash the app (S-03).**
   A redirect resolved the route again synchronously, so two guards sending the
   user to each other, or one sending to its own path, recursed until
