@@ -105,8 +105,8 @@ export interface Router {
   matches: Accessor<MatchLevel[]>;
   navigate(to: string, opts?: { replace?: boolean }): void;
   /** Why the last navigation did not land where it was sent: a redirect loop
-   *  between guards (stopped after 10 redirects), or the rejection of an async
-   *  guard. Undefined when it did. */
+   *  between guards (stopped after 10 redirects), the rejection of an async
+   *  guard, or a lazy route whose chunk failed to load. Undefined when it did. */
   error: Accessor<unknown>;
   /** True while a navigation waits for an async guard (RT-02). */
   pending: Accessor<boolean>;
@@ -119,8 +119,53 @@ export interface Router {
 interface RouterCtxValue {
   matches: Accessor<MatchLevel[]>;
   depth: number;
+  /** Report why a level could not be shown (a lazy chunk that failed). */
+  fail: (e: unknown) => void;
 }
 const RouterContext = createContext<RouterCtxValue | null>(null);
+
+// Reactively mount chain level `rc.depth` into `host`, keyed so an unchanged level
+// is NOT remounted (shared-layout preservation). The router's outlet uses it at
+// depth 0, a layout's Outlet() at its own depth. Must run inside an owner.
+function mountAt(host: Element, rc: RouterCtxValue): void {
+  let disposeCur: (() => void) | null = null;
+  let curKey: string | null | undefined = undefined;
+  let gen = 0;
+  const stop = effect(() => {
+    const lvl = rc.matches()[rc.depth];
+    const key = lvl ? lvl.key : null;
+    if (key === curKey) return; // same identity → keep this level mounted
+    curKey = key;
+    const token = ++gen;
+    if (disposeCur) {
+      disposeCur();
+      disposeCur = null;
+    }
+    if (!lvl) return;
+    const childCtx: RouterCtxValue = { ...rc, depth: rc.depth + 1 };
+    const place = (comp: Component<RouteContext>): void => {
+      if (token !== gen) return;
+      disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
+    };
+    if (lvl.route.component) place(lvl.route.component);
+    else if (lvl.route.load) {
+      // The import settles outside the graph: resume under this effect's
+      // context, so the route sees what the app provided around the outlet.
+      const resume = captureContext();
+      // A chunk that fails to load (gone after a deploy, network down) is the
+      // router's error, so the app can say why the screen is empty (RT-05) —
+      // unless the user already moved on.
+      lvl.route.load().then(
+        (mod) => resume(() => place(mod.default)),
+        (e) => token === gen && rc.fail(e),
+      );
+    }
+  });
+  onCleanup(() => {
+    stop();
+    if (disposeCur) disposeCur();
+  });
+}
 
 // --- pattern compilation + tree flattening --------------------------------
 interface Flat {
@@ -332,45 +377,9 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   if (win) win.addEventListener("popstate", onPop);
   resolve();
 
-  // Reactively mount the chain level `level` into `host`, keyed so an unchanged
-  // level is NOT remounted (shared-layout preservation). Must run inside an owner.
-  function mountLevel(host: Element, level: number): void {
-    let disposeCur: (() => void) | null = null;
-    let curKey: string | null | undefined = undefined;
-    let gen = 0;
-    const stop = effect(() => {
-      const lvl = matchesSig()[level];
-      const key = lvl ? lvl.key : null;
-      if (key === curKey) return; // same identity → keep this level mounted
-      curKey = key;
-      const token = ++gen;
-      if (disposeCur) {
-        disposeCur();
-        disposeCur = null;
-      }
-      if (!lvl) return;
-      const childCtx: RouterCtxValue = { matches: () => matchesSig(), depth: level + 1 };
-      const place = (comp: Component<RouteContext>): void => {
-        if (token !== gen) return;
-        disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
-      };
-      if (lvl.route.component) place(lvl.route.component);
-      else if (lvl.route.load) {
-        // The import settles outside the graph: resume under this effect's
-        // context, so the route sees what the app provided around the outlet.
-        const resume = captureContext();
-        lvl.route.load().then((mod) => resume(() => place(mod.default)));
-      }
-    });
-    onCleanup(() => {
-      stop();
-      if (disposeCur) disposeCur();
-    });
-  }
-
   function outlet(host: Element): () => void {
     return createRoot((dispose) => {
-      mountLevel(host, 0);
+      mountAt(host, { matches: () => matchesSig(), depth: 0, fail: (e) => errorSig.set(e) });
       return dispose;
     });
   }
@@ -405,39 +414,9 @@ export function Outlet(): TemplateResult {
   const rc = inject(RouterContext);
   return html`<dx-outlet
     ref=${(host: Element): void => {
-      if (!rc) return;
       // Owned by the enclosing layout's root (we are inside its mount), so this
-      // slot is torn down with the layout. Mirrors mountLevel but reads the
-      // depth from context.
-      let disposeCur: (() => void) | null = null;
-      let curKey: string | null | undefined = undefined;
-      let gen = 0;
-      const stop = effect(() => {
-        const lvl = rc.matches()[rc.depth];
-        const key = lvl ? lvl.key : null;
-        if (key === curKey) return;
-        curKey = key;
-        const token = ++gen;
-        if (disposeCur) {
-          disposeCur();
-          disposeCur = null;
-        }
-        if (!lvl) return;
-        const childCtx: RouterCtxValue = { matches: rc.matches, depth: rc.depth + 1 };
-        const place = (comp: Component<RouteContext>): void => {
-          if (token !== gen) return;
-          disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
-        };
-        if (lvl.route.component) place(lvl.route.component);
-        else if (lvl.route.load) {
-          const resume = captureContext();
-          lvl.route.load().then((mod) => resume(() => place(mod.default)));
-        }
-      });
-      onCleanup(() => {
-        stop();
-        if (disposeCur) disposeCur();
-      });
+      // slot is torn down with the layout.
+      if (rc) mountAt(host, rc);
     }}
   ></dx-outlet>`;
 }

@@ -45,6 +45,15 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **A lazy route whose chunk fails to load no longer leaves an empty screen with
+  no reason** (RT-05). After a deploy the old chunk is gone, or the network
+  drops. The failure used to escape as an unhandled rejection, with
+  `router.error()` undefined. It is now `router.error()`, at any depth, so the
+  app can say "a new version is out, reload". A chunk that fails after the user
+  has moved on shows nothing. The router's outlet and a layout's `Outlet()` now
+  share one mounting function (`mountAt`): the two copies had drifted into the
+  same defect.
+
 - **Streaming SSR keeps the context it was started in (SR-04).** All five
   streaming entry points lost the context: `renderToStringAsync`,
   `renderToChunks`, `renderToStream`, `renderToChunksOOO` and
