@@ -40,12 +40,15 @@ function safeDecode(s: string): string {
 }
 
 /** Per-level context passed to a route's component. `data()` is this level's
- *  loader result (undefined until it resolves, or when there is no loader). */
+ *  loader result (undefined until it resolves, or when there is no loader);
+ *  `error()` is what the loader threw or rejected with — a 403 the screen can
+ *  show as "forbidden", instead of an empty `data()` (S-03). */
 export interface RouteContext {
   path: string;
   params: Record<string, string>;
   query: URLSearchParams;
   data: Accessor<unknown>;
+  error: Accessor<unknown>;
 }
 
 /** A guard returns true (allow), false (block), or a path string (redirect). */
@@ -89,6 +92,9 @@ export interface Router {
   /** Reactive full matched chain (root → leaf). */
   matches: Accessor<MatchLevel[]>;
   navigate(to: string, opts?: { replace?: boolean }): void;
+  /** Why the last navigation did not land where it was sent: a redirect loop
+   *  between guards (stopped after 10 redirects). Undefined when it did. */
+  error: Accessor<unknown>;
   /** Mount the matched chain into `host`; returns a disposer. */
   outlet(host: Element): () => void;
   dispose(): void;
@@ -179,6 +185,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     return { ...f, re, names };
   });
   const matchesSig = signal<MatchLevel[]>([]);
+  const errorSig = signal<unknown>(undefined);
 
   function buildLevels(c: Compiled, m: RegExpExecArray, pathname: string, query: URLSearchParams): MatchLevel[] {
     const params: Record<string, string> = {};
@@ -187,14 +194,20 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     });
     return c.chain.map((route, i) => {
       const data = signal<unknown>(undefined);
-      const ctx: RouteContext = { path: pathname, params, query, data: () => data() };
-      // Loader runs on activation; its result flows into ctx.data() reactively.
+      const error = signal<unknown>(undefined);
+      const ctx: RouteContext = { path: pathname, params, query, data: () => data(), error: () => error() };
+      // Loader runs on activation; its result flows into ctx.data() reactively, and
+      // its failure into ctx.error() — never swallowed into "no data".
       if (route.loader) {
-        const out = route.loader(ctx);
-        if (out && typeof (out as Promise<unknown>).then === "function") {
-          (out as Promise<unknown>).then((v) => data.set(v)).catch(() => data.set(undefined));
-        } else {
-          data.set(out);
+        try {
+          const out = route.loader(ctx);
+          if (out && typeof (out as Promise<unknown>).then === "function") {
+            (out as Promise<unknown>).then((v) => data.set(v), (e) => error.set(e));
+          } else {
+            data.set(out);
+          }
+        } catch (e) {
+          error.set(e);
         }
       }
       const own = c.levelNames[i] ?? [];
@@ -203,7 +216,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     });
   }
 
-  const resolve = (): void => {
+  // Guards may redirect, and a redirect resolves again: two guards sending the user
+  // to each other recursed until the stack overflowed. Each navigation counts its
+  // hops and stops a loop after MAX_REDIRECTS (S-03).
+  const MAX_REDIRECTS = 10;
+  const resolve = (hops = 0): void => {
+    if (hops === 0) errorSig.set(undefined);
     const { pathname, search } = getLocation();
     const query = new URLSearchParams(search);
     for (const c of compiled) {
@@ -221,7 +239,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
           break;
         }
         if (typeof verdict === "string") {
-          navigate(verdict, { replace: true });
+          if (hops >= MAX_REDIRECTS) {
+            errorSig.set(new Error(`router: redirect loop — more than ${MAX_REDIRECTS} redirects, last at ${pathname}`));
+            blocked = true;
+            break;
+          }
+          go(verdict, true, hops + 1);
           return;
         }
       }
@@ -230,16 +253,19 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       return;
     }
     if (options.fallback && pathname !== options.fallback) {
-      navigate(options.fallback, { replace: true });
+      go(options.fallback, true, hops + 1);
     } else {
       matchesSig.set([]);
     }
   };
 
-  function navigate(to: string, opts: { replace?: boolean } = {}): void {
+  function go(to: string, replace: boolean | undefined, hops: number): void {
     const hist = (globalThis as { history?: History }).history;
-    if (hist) hist[opts.replace ? "replaceState" : "pushState"](null, "", to);
-    resolve();
+    if (hist) hist[replace ? "replaceState" : "pushState"](null, "", to);
+    resolve(hops);
+  }
+  function navigate(to: string, opts: { replace?: boolean } = {}): void {
+    go(to, opts.replace, 0);
   }
 
   const onPop = (): void => resolve();
@@ -297,6 +323,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     current,
     matches: () => matchesSig(),
     navigate,
+    error: () => errorSig(),
     outlet,
     dispose() {
       if (win) win.removeEventListener("popstate", onPop);
