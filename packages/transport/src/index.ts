@@ -25,6 +25,8 @@ export { wsAdapter } from "./ws.ts";
 export type { WsAdapterOptions } from "./ws.ts";
 
 export { liveSignal } from "./live.ts";
+// ADR 0025 — the one connection state of every live primitive.
+export type { LiveStatus } from "@dxjs/core";
 export type { LiveSignal, LiveOptions } from "./live.ts";
 
 // ADR 0017 — one failure model across every adapter.

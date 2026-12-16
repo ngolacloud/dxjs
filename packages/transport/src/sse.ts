@@ -24,7 +24,7 @@
 // counter, so a later blip starts the backoff afresh. The pending wait is
 // cancellable: closing the source (idle or explicit) kills it at once.
 
-import { signal, onCleanup, type Accessor } from "@dxjs/core";
+import { signal, onCleanup, untrack, type Accessor, type LiveStatus } from "@dxjs/core";
 
 type ESCtor = new (url: string) => EventSource;
 
@@ -60,6 +60,10 @@ export interface LiveSource {
   signal<T>(topic: string, options: TopicOptions<T>): Accessor<T>;
   /** Close the underlying connection (also happens automatically when idle). */
   close(): void;
+  /** State of the shared connection (ADR 0025): `closed` while no topic needs it,
+   *  `connecting` → `connected`, `reconnecting` while the browser or the backoff
+   *  retries, `failed` once `maxReconnectAttempts` is spent. */
+  status: Accessor<LiveStatus>;
 }
 
 /** Open (lazily) a multiplexed SSE source at `url`. */
@@ -78,6 +82,10 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
     });
 
   let es: EventSource | null = null;
+  const status = signal<LiveStatus>("closed");
+  const set = (s: LiveStatus): void => {
+    untrack(() => status.set(s));
+  };
   let topicCount = 0;
   // Stream cursor: the id of the most recent applied event, replayed on reconnect.
   let lastEventId = "";
@@ -91,7 +99,9 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
   // Wait out an exponential backoff, then reopen — unless we have hit the ceiling
   // (give up) or the last topic has gone away. Replaces the old tight-loop reopen.
   const scheduleReconnect = (): void => {
-    if (topicCount <= 0 || reconnectAttempts >= maxAttempts) return;
+    if (topicCount <= 0) return;
+    if (reconnectAttempts >= maxAttempts) return set("failed");
+    set("reconnecting");
     const delay = Math.min(backoffBase * 2 ** reconnectAttempts, backoffCap);
     reconnectAttempts++;
     cancelReconnect = schedule(() => {
@@ -104,22 +114,25 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
     const sep = url.includes("?") ? "&" : "?";
     const full = lastEventId ? `${url}${sep}${resumeParam}=${encodeURIComponent(lastEventId)}` : url;
     const conn = new ES(full);
+    set("connecting");
     for (const b of bindings) conn.addEventListener(b.topic, b.handler);
     // A clean open means the stream is healthy again: start any future backoff
     // sequence from zero rather than carrying the just-recovered failures.
     conn.onopen = (): void => {
       reconnectAttempts = 0;
+      if (es === conn) set("connected");
     };
     conn.onerror = (): void => {
       // While CONNECTING the native EventSource is retrying on its own (and will
       // send Last-Event-ID itself) — leave it be. Only when it has truly CLOSED
       // do we reopen a fresh connection carrying the resume cursor — after a
       // backoff, so a down server is not hammered.
-      if (conn.readyState === CLOSED && es === conn) {
+      if (es !== conn) return;
+      if (conn.readyState === CLOSED) {
         conn.close();
         es = null;
         scheduleReconnect();
-      }
+      } else set("reconnecting"); // the browser retries on its own
     };
     return conn;
   };
@@ -132,6 +145,7 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
     cancelReconnect?.();
     cancelReconnect = null;
     reconnectAttempts = 0;
+    set("closed");
   };
 
   return {
@@ -182,5 +196,6 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
       topicCount = 0;
       bindings.length = 0;
     },
+    status: () => status(),
   };
 }

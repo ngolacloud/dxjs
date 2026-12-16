@@ -9,7 +9,7 @@
 // refetched, not trusted. A failure that a retry cannot fix (unauthorized,
 // forbidden, not found, a malformed request) stops at `failed` instead of looping.
 
-import { signal, onCleanup, type Accessor } from "@dxjs/core";
+import { signal, onCleanup, type Accessor, type LiveStatus } from "@dxjs/core";
 import { type Transport, type MethodDescriptor, type CallCtx, isTransportFailure, retryDelayMs } from "@dxjs/transport";
 import { keyOf, type QueryClient, type QueryKey } from "@dxjs/query";
 
@@ -21,10 +21,11 @@ export interface SeivaEvent {
   [k: string]: unknown;
 }
 
-/** Where the subscription is. The port has no "opened" signal, so `connected`
- *  means an event has arrived since the stream was (re)opened; `reconnecting`
- *  means the data may be stale until the reopening's revalidation lands. */
-export type LiveStatus = "connecting" | "connected" | "reconnecting" | "failed" | "closed";
+// Where the subscription is: the one connection state of every live primitive
+// (ADR 0025), defined in core. The port has no "opened" signal, so here
+// `connected` means an event has arrived since the stream was (re)opened;
+// `reconnecting` means the data may be stale until the reopening's revalidation lands.
+export type { LiveStatus };
 
 export interface LiveInvalidationHandle {
   stop(): void;

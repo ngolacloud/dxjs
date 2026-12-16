@@ -201,6 +201,17 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **Every live primitive reports the same connection state (R-01, ADR 0025).**
+  `liveSignal`, `createLiveSource` and `streamFeed` gain a `status` accessor with
+  the `LiveStatus` that `liveInvalidation` already had: `connecting`,
+  `connected`, `reconnecting`, `failed` and `closed`. The type now lives in
+  `@dxjs/core` (type-only) and is re-exported by transport, stream and seiva.
+
+  A stream source can report its own state through the new optional
+  `StreamController.status`. `fromWebSocket` and `fromEventSource` say when they
+  open and when the browser retries. A feed can now show "reconnecting…" and
+  tell a source that finished (`closed`) from one that died (`failed`).
+
 - **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
   Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
   option sent the long-lived token as the first frame, which leaves an
