@@ -19,7 +19,7 @@
 import { createServer, type Server } from "node:http";
 import { readFile, realpath } from "node:fs/promises";
 import { watch, existsSync } from "node:fs";
-import { resolve, dirname, extname, relative, isAbsolute } from "node:path";
+import { resolve, dirname, extname, relative, isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import { createEdgeHandler, htmlResponse, nodeListener, type FetchHandler } from "@dxjs/edge";
@@ -67,9 +67,20 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CLIENT_SRC = existsSync(resolve(HERE, "client.ts"))
   ? resolve(HERE, "client.ts")
   : resolve(HERE, "..", "src", "client.ts");
-// The monorepo root (…/packages/dev/src → …/). Modules may live under packages/*,
-// so the `/@fs` guard allows anything inside the repo root (dev only).
-const REPO_ROOT = resolve(HERE, "..", "..", "..");
+// The root the `/@fs` guard allows (dev only). From source in the monorepo, HERE
+// is packages/dev/src and the root is the repo, three levels up (modules live
+// under packages/*). Installed, HERE is <project>/node_modules/@dxjs/dev/dist and
+// three levels up is <project>/node_modules: the app was refused and the
+// dependencies served (F28). There, the root is the project: the path before the
+// first node_modules.
+const REPO_ROOT = fsRootFrom(HERE);
+
+/** The directory the dev server may serve modules from, given its own. */
+function fsRootFrom(here: string): string {
+  const parts = here.split(sep);
+  const nm = parts.indexOf("node_modules");
+  return nm > 0 ? parts.slice(0, nm).join(sep) || sep : resolve(here, "..", "..", "..");
+}
 
 const JS_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs"]);
 const MIME: Record<string, string> = {
