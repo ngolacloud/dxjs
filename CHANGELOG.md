@@ -45,6 +45,13 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **A navigation that lands nowhere says why (F14, RT-06).** A guard that blocked
+  with no `fallback`, a path no route matched, or a fallback blocked in turn used
+  to leave an empty screen and report nothing. What mounts is unchanged: still
+  nothing. But `router.error()` now holds "a guard blocked /admin" or "no route
+  matches /nowhere", so the app can render a 403 or 404 state. A redirect loop
+  keeps its own message. A fallback that lands reports no error, as before.
+
 - **A lazy route whose chunk fails to load no longer leaves an empty screen with
   no reason** (RT-05). After a deploy the old chunk is gone, or the network
   drops. The failure used to escape as an unhandled rejection, with
