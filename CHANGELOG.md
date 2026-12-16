@@ -20,6 +20,143 @@ all `@dxjs/*` packages share one version line.
   it; the page kept the old code without a word from dxjs. It now logs
   `[dxjs] hot update failed for <module>`, and the next save is applied as usual.
 
+- **`@dxjs/edge`: several `Set-Cookie` headers all reach the browser (F44).**
+  `nodeListener` copied the response headers with `setHeader`, which replaces, so
+  a session cookie and a CSRF cookie in one response arrived as the last one only.
+  They are now written as one list, which Node sends as separate header lines.
+
+- **`@dxjs/k8s`: the initial LIST gets the guard the watch has (F124, F125, F126).**
+  The watch path skipped malformed events, but `reset()` threw on the first one
+  (`reset([{}])`). An event with a uid and no name was accepted, and then
+  `list()` threw while sorting — inside a computed, during rendering, far from the
+  event. Both paths now keep only objects with a uid and a string name (a
+  `DELETED` still needs only the uid), and a new reactive `invalid()` counts what
+  was skipped. `reset(items)` without a `resourceVersion` keeps the resume cursor
+  instead of erasing it.
+
+- **An `openapi.json` pattern can no longer freeze the tab (F67, ADR 0020).** The
+  guard against catastrophic backtracking let three known exponential shapes
+  through. `((a+))+$` and `(a|a)*$` took about 1.5 s at 24 characters of input,
+  doubling every two, and the OWASP example `^(([a-z])+.)+[A-Z]([a-z])+$` grew the
+  same way. The client now runs only a subset it can bound: no repeated groups
+  (only `?` may follow a group), no backreferences or lookarounds, and at most two
+  unbounded repetitions. A pattern outside it is checked by the server only.
+
+- **A pattern the client will not run is no longer dropped silently (N5).**
+  `openapi()` returns `problems` (operation, field, pattern, reason) and logs one
+  warning. `{ strict: true }` throws a `ContractError` instead, and
+  `unsupportedPattern()` says why a given pattern is refused. The compiled-pattern
+  cache is bounded.
+
+- **Router: guards run before loaders (F12, ADR 0021).** Every loader of the
+  matched chain ran while the route was being matched, before any guard was asked.
+  A route the guard blocked or redirected had already fired its data request. Now
+  the guards run root to leaf first, and the loaders start, all together, only when
+  every guard has let the navigation through. This is the order of TanStack
+  Router, React Router and Vue Router. A guard can therefore no longer read
+  `ctx.data()`.
+
+- **Router: guards that redirect to each other no longer crash the app (S-03).**
+  A redirect resolved the route again synchronously, so two guards sending the
+  user to each other, or one sending to its own path, recursed until
+  `RangeError: Maximum call stack size exceeded`. Each navigation now stops after
+  10 redirects, lands on the `fallback` (or shows nothing), and says why on the new
+  `router.error()`.
+
+- **Router: a failing loader is visible (S-03).** A loader that rejected, a 403
+  for instance, was turned into `data() === undefined`, so the screen could not
+  tell "forbidden" from "loading" or "empty". A loader that threw synchronously
+  broke the navigation. Both now land on the new `ctx.error()`.
+
+- **`clear()` no longer leaves the previous user on screen (F98, ADR 0019).** It
+  emptied the cache but left mounted queries holding the old entries: they kept the
+  old data for good, and neither `invalidate` nor `setData` reached them. A request
+  in flight across `clear()` could also write the previous user's answer into the
+  new session. Now `clear()` aborts every request in flight; fetchers receive
+  `{ signal }` (a fetcher that takes no argument still works). Answers and failures
+  that arrive after `clear()` are dropped. Queries still mounted show no data and
+  refetch at once, and entries nobody observes are removed.
+
+- **A dead event stream is no longer silence (F91, ADR 0018).** `liveInvalidation`
+  swallowed every failure and every end, so the UI kept data no event would correct.
+  Its handle now has reactive `status` (`connecting`, `connected`, `reconnecting`,
+  `failed`, `closed`) and `error`, plus an `onError` option. A stream that fails or
+  ends is reopened with exponential backoff and jitter (`reconnect` option); a
+  failure no retry can fix (401, 403, 404, a malformed request) stops at `failed`
+  instead of looping; and each reopening revalidates every key the stream has
+  governed, because the events sent while it was down are lost. A subscription
+  created outside an owner now keeps reconnecting until `stop()` — it used to die
+  with its first error.
+
+- **`wsAdapter` stops claiming bidirectional streaming (N3, ADR 0018).** It reported
+  `caps.bidi: true`; the port has no bidirectional operation to call. It also buffers
+  at most `maxQueue` messages (default 1000) and fails the stream with an `overflow`
+  error past that, instead of growing without limit; and a close with any code but
+  1000/1005 now fails the stream with a kind (1008 → `forbidden`, 1011 → `server`,
+  1001/1012/1013 → `unavailable`, otherwise `network`) instead of ending it as if the
+  server had finished.
+
+- **Every transport error carries the same failure fields (ADR 0017).** `HttpError`,
+  `ConnectError`, `GrpcError` and `TransportError` keep their fields and their `name`,
+  and now also carry `kind` (protocol-neutral: `forbidden`, `rate-limit`,
+  `unavailable`…), `retryable`, `requestId`, `traceId` and `retryAfterMs`; an
+  `HttpError` with an RFC 9457 body also carries `problem`. `retryable` means the
+  failure is transient **and** replaying the call is known to be safe, so a POST
+  that may have taken effect is never marked retryable. The request id and the trace
+  id are separate fields, read from headers first and then from the body.
+
+- **`@dxjs/seiva` recognises the `GrpcError` `@dxjs/edge` produces (F89).** Its codes
+  are numbers; `toSeivaError` matched them as strings, so every gRPC failure from
+  the monorepo's own channel became `unknown`.
+
+- **A programming `TypeError` is no longer a retryable network failure (F90).**
+  `toSeivaError` called every `TypeError` the network. Now the REST and Connect
+  clients tag a rejected `fetch()` where it happens, and an untagged `TypeError`
+  counts as the network only with the message an engine gives a failed `fetch`.
+
+- **A malformed `grpc-message` no longer ends the process (F43).** A stray `%`
+  escape threw `URIError` inside an HTTP/2 stream event handler of `@dxjs/edge`, an
+  uncaught exception. The raw text is kept instead.
+
+- **Retries honour `Retry-After`.** The REST client waits at least what the server
+  asked; a `Retry-After` longer than `maxRetryAfter` (default 30 s) stops retrying
+  and the error carries `retryAfterMs`. `jitter: true` adds full jitter (off by
+  default). `@dxjs/transport`'s size budget moves from 5 120 to 6 144 B by ADR 0017
+  (measured 4 409 → 5 475 B).
+
+- **Context follows the owner tree, so a component built later gets the provider,
+  not the default.** `provide`/`inject` read a global stack that only existed while
+  `provide`'s function was running. Anything built after that — a row a `list()`
+  gains, a branch a condition shows, a route a lazy `import()` mounts — ran with
+  the stack empty and silently received the context's **default**, even in the
+  documented pattern `provide(Api, client, () => mount(App, host, {}))`. In a
+  console that provides the tenant or the API client this way, a late row talked to
+  the default client. Measured before the fix: a list that grows from `[1]` to
+  `[1, 2, 3]` under `provide(Tenant, "luanda", …)` rendered
+  `1:luanda 2:DEFAULT 3:DEFAULT`.
+
+  Every effect, computed and root now records the provided values active when it
+  is created and reinstates them each time it runs; the router resumes a lazy
+  route under the outlet's context. The public API is unchanged, and so is
+  everything that already worked: code that read `inject` during the first render
+  reads the same value. What changes is that later builds stop seeing the default.
+  A plain callback (an event handler, a timer) is still outside the tree — read
+  `inject` at the top of the component, as the docs say, or use `captureContext`.
+
+- **A keyed `list()` moves only the rows whose place changed (Gate zero N2).** Every
+  update re-inserted every row: swapping two rows of 10 000 meant 10 000
+  insertions and 10 000 removals in the DOM, removing one row meant 9 999. Now the
+  rows whose old positions already form the longest increasing run stay where they
+  are, and only the rest move. Measured in Chromium on 10 000 rows
+  (`npm run bench:list`): a swap makes 2 insertions and 2 removals; removing one
+  row moves nothing; appending 1 000 inserts those 1 000 and nothing else. The
+  dom budget goes from 3200 to 3456 B (measured 3353).
+
+- **A duplicate key in `list()` no longer moves its row around silently.** Two
+  items with one key shared one row, which ended up at the position of the last
+  of them. Now the first item is shown, the others are left out, and
+  `console.warn` names the key.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
@@ -32,6 +169,36 @@ all `@dxjs/*` packages share one version line.
   passing both did nothing useful until now.
 
 ### Added
+
+- **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
+  Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
+  option sent the long-lived token as the first frame, which leaves an
+  unauthenticated socket open until the server reads it. With `ticket`, the adapter
+  asks for a single-use ticket over a channel that is already authenticated (for
+  example `POST /ws-ticket` through the REST client). It does so on every
+  connection, reconnections included, and puts the ticket in the handshake URL
+  (`?ticket=…`, renamed with `ticketParam`), so the server can refuse at the
+  upgrade. The long-lived token never travels on the socket nor in a URL.
+  - A refused ticket fails the stream with that channel's own error, so a 401
+    stays `unauthorized` and `liveInvalidation` stops instead of looping.
+  - An empty ticket is a failure.
+  - An abort during the ticket request opens no socket.
+  - `ticket` and `auth` together are refused when the adapter is configured.
+
+- **`queryOptions(key, fetcher, options)` in `@dxjs/query`, and the fetcher receives
+  its `key` (F97, ADR 0022).** One key names one resource. TanStack Query and SWR
+  both document that every variable a fetcher uses belongs in its key. Two places
+  that wrote the same key with different fetchers made the last one to mount load
+  the data for everyone. Define the query once and spread it everywhere:
+  `query(client, ...user(7))`, `client.prefetch(...user(8))`. The fetcher now gets
+  `{ signal, key }`, so its variables come from the key. Fetchers that take no
+  argument still work.
+
+- **`captureContext()`** (`@dxjs/core`, re-exported by `@dxjs/component`) snapshots
+  the provided context and returns a function that runs code under it. Computations
+  need nothing of the kind — they keep their context — but work that resumes outside
+  the graph and builds UI there (a promise callback, a timer, a socket message) does;
+  the router uses it for lazy routes.
 
 - **`appShell` has a second shape: a full-width header.** `header: "full-width"`
   lifts the top bar out of `.dx-main` and makes it a child of the grid, so it
@@ -188,6 +355,36 @@ all `@dxjs/*` packages share one version line.
   cannot be both text on the dark tints and a fill under white text. Splitting text and fill
   colours there is a later change (today `--dx-neg` reads 3.57:1 and `--dx-info` 4.23:1 on
   their dark tints).
+
+### Tooling
+
+- **Release tarballs are proven the way a consumer gets them.** `npm run test:tarball`
+  packs every package as `release.yml` does, installs the tarballs into a fresh
+  directory outside the repository with the `@dxjs` scope pointed at a registry that
+  refuses, and checks that each package came from its own tarball (same integrity),
+  that every path in its `exports` map exists, that a bare import in Node lands on
+  `dist/`, that a strict TypeScript consumer typechecks, and that an app bundled from
+  those packages runs in Chromium under a strict CSP. `e2e/consumer` only ever saw the
+  workspace symlinks. It runs in the `browser` CI job.
+
+  It also records why the scope matters: installing **one** tarball on its own makes
+  npm look up the `@dxjs` packages it pins in the registry, and on npmjs.com that
+  scope belongs to someone else (`@dxjs/core` 1.0.1–2.0.9 exist there; `@dxjs/dom`
+  and `@dxjs/ui` are unclaimed). Install the release's tarballs together.
+
+- **Every package has a size budget, or a written reason not to.** `gate:size` covered
+  15 of the 24 packages; `stream`, `devtools`, `i18n`, `k8s`, `logs`, `terminal` and
+  `shell` now have budgets (measured size + ~30%), `charts` and `dev` are exempt with
+  the reason printed, and a package that is neither fails the gate. The gate also
+  measures an app with its whole `@dxjs` closure, tree-shaken — the counter app is
+  3.5 KB gzip against a 4 KB budget — because per-package sizes leave out what an
+  app actually pays for its dependencies.
+
+- **`npm run bench:list`** times a 10 000-row keyed `list()` in Chromium (create,
+  update every tenth row, swap two rows, remove one, append 1 000, clear) and counts
+  the DOM nodes each operation adds and removes. The counts are independent of the
+  machine: today swapping two rows re-inserts all 10 000, which is the baseline the
+  coming `list()` change is measured against. Not run in CI.
 
 ### Docs
 
