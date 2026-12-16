@@ -232,11 +232,19 @@ export function createDevServer(options: DevServerOptions): DevServer {
     // sibling that shares the prefix (root `…/app` vs `…/app-x`) escape via an
     // encoded `..`. `isWithin` compares the relative path instead.
     if (!isWithin(abs, root)) return new Response("Forbidden", { status: 403, headers: headers() });
-    // Dotfiles / dot-directories (`.env`, `.git/…`) are never app assets.
-    if (relative(root, abs).split(/[/\\]/).some((seg) => seg.startsWith(".")))
+    // Re-check where the path really leads, as /@fs does (L4): a symlink inside the
+    // root can point anywhere, or at a dotfile the path above does not show (F26).
+    const realRoot = await realpath(root).catch(() => root);
+    const real = await realpath(abs).catch(() => abs);
+    if (!isWithin(real, realRoot)) return new Response("Forbidden", { status: 403, headers: headers() });
+    // Dotfiles / dot-directories (`.env`, `.git/…`) are never app assets — by the
+    // path asked for, and by the path it leads to.
+    const dotted = (from: string, to: string): boolean =>
+      relative(from, to).split(/[/\\]/).some((seg) => seg.startsWith("."));
+    if (dotted(root, abs) || dotted(realRoot, real))
       return new Response("Forbidden", { status: 403, headers: headers() });
     try {
-      const body = await readFile(abs);
+      const body = await readFile(real);
       const ext = extname(abs);
       return new Response(body, {
         status: 200,

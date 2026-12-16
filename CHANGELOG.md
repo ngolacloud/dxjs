@@ -8,6 +8,13 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/dev`: `/@app/` no longer serves files through symlinks that leave the
+  app root (F26).** The L4 hardening re-checked the real path on `/@fs` only. On
+  its sibling route, a link inside the app root (`link.css` → any file) was
+  served, and so was a link to a dotfile inside the root (`alias.css` → `.env`).
+  Both now answer 403. A root that is itself reached through a symlink still
+  works.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
