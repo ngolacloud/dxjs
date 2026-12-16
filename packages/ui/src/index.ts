@@ -5,7 +5,7 @@
 // on @dxjs/dom's safe sinks and @dxjs/core signals — no eval, output escaped,
 // deterministic teardown.
 
-import { signal, computed } from "@dxjs/core";
+import { signal, computed, onCleanup } from "@dxjs/core";
 import { html, list, type TemplateResult } from "@dxjs/dom";
 import { read, nextId, cx, type Maybe, type Tone } from "./base.ts";
 import { checkbox } from "./controls.ts";
@@ -351,6 +351,9 @@ export function dataTable<T>(o: DataTableOptions<T>): TemplateResult {
     query.set(value);
     page.set(0);
   };
+  // Cleared when the table leaves the screen (registered by the input's ref,
+  // which runs inside the owner that renders the table): a pending search must
+  // not fire into a disposed scope (U-03, F1).
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   const onSearch = (value: string): void => {
     if (debounceMs <= 0) {
@@ -495,6 +498,7 @@ export function dataTable<T>(o: DataTableOptions<T>): TemplateResult {
       ${o.search === false
         ? ""
         : html`<div class="dx-tbl-search"><input
+            ref=${() => onCleanup(() => clearTimeout(searchTimer))}
             placeholder=${() => t("searchPlaceholder")}
             aria-label=${() => (o.title ? t("tableSearchLabelOf", { title: o.title }) : t("tableSearchLabel"))}
             type="search"

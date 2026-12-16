@@ -8,6 +8,11 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`dataTable` clears its pending search timer when it leaves the screen**
+  (U-03, F1). A search typed just before the table was unmounted, or before its
+  branch was hidden, fired into a disposed scope after the debounce. The timer
+  also kept the rows reachable, and a Node process alive, for that window.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
