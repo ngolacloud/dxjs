@@ -8,6 +8,34 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **Every transport error carries the same failure fields (ADR 0017).** `HttpError`,
+  `ConnectError`, `GrpcError` and `TransportError` keep their fields and their `name`,
+  and now also carry `kind` (protocol-neutral: `forbidden`, `rate-limit`,
+  `unavailable`…), `retryable`, `requestId`, `traceId` and `retryAfterMs`; an
+  `HttpError` with an RFC 9457 body also carries `problem`. `retryable` means the
+  failure is transient **and** replaying the call is known to be safe, so a POST
+  that may have taken effect is never marked retryable. The request id and the trace
+  id are separate fields, read from headers first and then from the body.
+
+- **`@dxjs/seiva` recognises the `GrpcError` `@dxjs/edge` produces (F89).** Its codes
+  are numbers; `toSeivaError` matched them as strings, so every gRPC failure from
+  the monorepo's own channel became `unknown`.
+
+- **A programming `TypeError` is no longer a retryable network failure (F90).**
+  `toSeivaError` called every `TypeError` the network. Now the REST and Connect
+  clients tag a rejected `fetch()` where it happens, and an untagged `TypeError`
+  counts as the network only with the message an engine gives a failed `fetch`.
+
+- **A malformed `grpc-message` no longer ends the process (F43).** A stray `%`
+  escape threw `URIError` inside an HTTP/2 stream event handler of `@dxjs/edge`, an
+  uncaught exception. The raw text is kept instead.
+
+- **Retries honour `Retry-After`.** The REST client waits at least what the server
+  asked; a `Retry-After` longer than `maxRetryAfter` (default 30 s) stops retrying
+  and the error carries `retryAfterMs`. `jitter: true` adds full jitter (off by
+  default). `@dxjs/transport`'s size budget moves from 5 120 to 6 144 B by ADR 0017
+  (measured 4 409 → 5 475 B).
+
 - **Context follows the owner tree, so a component built later gets the provider,
   not the default.** `provide`/`inject` read a global stack that only existed while
   `provide`'s function was running. Anything built after that — a row a `list()`

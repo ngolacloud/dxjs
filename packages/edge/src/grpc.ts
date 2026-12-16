@@ -11,6 +11,7 @@
 // It only owns the gRPC length-prefixed framing and the HTTP/2 transport.
 
 import * as http2 from "node:http2";
+import { type TransportFailure, kindFromGrpc, tagFailure } from "@dxjs/transport";
 
 export interface GrpcChannelOptions {
   /** Base URL of the HTTP/2 authority, e.g. "http://127.0.0.1:50051". */
@@ -35,7 +36,10 @@ export interface GrpcUnaryOptions {
   deadlineMs?: number;
 }
 
-export interface GrpcError extends Error {
+/** A non-OK gRPC status. Carries the base failure fields (ADR 0017); `kind`
+ *  comes from the numeric code, and `retryable` is false because a channel cannot
+ *  know whether the call is safe to replay — `grpcNativeAdapter` refines it. */
+export interface GrpcError extends TransportFailure {
   /** Numeric gRPC status code from the `grpc-status` trailer. */
   code: number;
   /** Human-readable detail from the `grpc-message` trailer, if any. */
@@ -58,7 +62,19 @@ function grpcError(code: number, details: string): GrpcError {
   err.name = "GrpcError";
   err.code = code;
   err.details = details;
-  return err;
+  return tagFailure(err, kindFromGrpc(code), false);
+}
+
+/** `grpc-message` is percent-encoded, but a peer can send any bytes. A malformed
+ *  escape must not throw inside a stream event handler — that is an uncaught
+ *  exception, and it took the process down (F43). Keep the raw text instead. */
+function decodeGrpcMessage(raw: unknown): string {
+  const s = String(raw);
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
 
 /** Frame a payload as a single gRPC length-prefixed message: flag + len + data. */
@@ -169,14 +185,14 @@ export function createGrpcChannel(options: GrpcChannelOptions): GrpcChannel {
           const s = resHeaders["grpc-status"];
           if (s !== undefined) headerStatus = String(s);
           const m = resHeaders["grpc-message"];
-          if (m !== undefined) headerMessage = decodeURIComponent(String(m));
+          if (m !== undefined) headerMessage = decodeGrpcMessage(m);
         });
 
         stream.on("trailers", (trailers) => {
           const s = trailers["grpc-status"];
           if (s !== undefined) trailerStatus = String(s);
           const m = trailers["grpc-message"];
-          if (m !== undefined) trailerMessage = decodeURIComponent(String(m));
+          if (m !== undefined) trailerMessage = decodeGrpcMessage(m);
         });
 
         const chunks: Uint8Array[] = [];
