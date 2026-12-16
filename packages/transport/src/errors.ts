@@ -31,6 +31,7 @@ export type FailureKind =
   | "network"
   | "aborted"
   | "protocol"
+  | "overflow"
   | "unknown";
 
 /** An RFC 9457 problem document (unknown members are extensions). */
