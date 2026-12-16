@@ -10,6 +10,8 @@
 import { createGrpcChannel, type GrpcChannel, type GrpcChannelOptions } from "./grpc.ts";
 import {
   transportError,
+  isTransportFailure,
+  isTransient,
   type Transport,
   type MethodDescriptor,
   type CallCtx,
@@ -46,7 +48,14 @@ export function grpcNativeAdapter(o: GrpcNativeAdapterOptions): Transport {
       const service = grpc.service ?? m.service;
       const name = grpc.method ?? m.method;
       const bytes = o.codec.encode(m, req);
-      const out = await channel.unary(service, name, bytes, { deadlineMs: ctx.timeoutMs });
+      let out: Uint8Array;
+      try {
+        out = await channel.unary(service, name, bytes, { deadlineMs: ctx.timeoutMs });
+      } catch (e) {
+        // The channel cannot know whether replaying is safe; the descriptor does.
+        if (isTransportFailure(e)) e.retryable = !!m.idempotent && isTransient(e.kind);
+        throw e;
+      }
       return o.codec.decode(m, out) as Res;
     },
     serverStream(): AsyncIterable<never> {

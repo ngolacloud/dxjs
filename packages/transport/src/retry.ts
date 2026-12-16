@@ -16,6 +16,20 @@ export interface ResilienceOptions {
    *  Set `false` to suppress retries even when `retries > 0`. Defaults vary by caller
    *  (a read-like `resource` assumes `true`; the REST client gates per HTTP method). */
   idempotent?: boolean;
+  /** Full jitter: wait a random fraction of each backoff, so clients that failed
+   *  together do not retry together. Default false (exact backoff, as before). */
+  jitter?: boolean;
+  /** The longest server-requested `Retry-After` (ms) honoured by waiting. A longer
+   *  one ends the retries and surfaces the error, with `retryAfterMs` set, for the
+   *  caller to decide. Default 30 000. */
+  maxRetryAfter?: number;
+}
+
+/** The wait before `attempt` (1-based): exponential backoff, optionally jittered,
+ *  never shorter than what the server asked for (`atLeast`, from Retry-After). */
+export function retryDelayMs(base: number, attempt: number, jitter = false, atLeast = 0, random: () => number = Math.random): number {
+  const exp = base > 0 ? base * 2 ** (attempt - 1) : 0;
+  return Math.max(jitter ? Math.floor(exp * random()) : exp, atLeast);
 }
 
 /** Compose the caller's signal (if any) with a fresh per-attempt timeout signal.
@@ -29,8 +43,8 @@ export function attemptSignal(outer: AbortSignal | undefined, timeout: number): 
 /** Resolve after the backoff for `attempt` (1-based). Zero base → next tick.
  *  Interruptible: if `signal` aborts mid-sleep, resolve at once instead of
  *  waiting out the full delay (the caller then sees the abort on its next step). */
-export function backoffDelay(base: number, attempt: number, signal?: AbortSignal): Promise<void> {
-  const ms = base > 0 ? base * 2 ** (attempt - 1) : 0;
+export function backoffDelay(base: number, attempt: number, signal?: AbortSignal, jitter = false, atLeast = 0): Promise<void> {
+  const ms = retryDelayMs(base, attempt, jitter, atLeast);
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve();
     const done = (): void => {

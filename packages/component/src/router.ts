@@ -23,6 +23,7 @@ import {
   createContext,
   provide,
   inject,
+  captureContext,
   type Accessor,
 } from "@dxjs/core";
 import { html, type TemplateResult } from "@dxjs/dom";
@@ -315,7 +316,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
         disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
       };
       if (lvl.route.component) place(lvl.route.component);
-      else if (lvl.route.load) lvl.route.load().then((mod) => place(mod.default));
+      else if (lvl.route.load) {
+        // The import settles outside the graph: resume under this effect's
+        // context, so the route sees what the app provided around the outlet.
+        const resume = captureContext();
+        lvl.route.load().then((mod) => resume(() => place(mod.default)));
+      }
     });
     onCleanup(() => {
       stop();
@@ -380,7 +386,10 @@ export function Outlet(): TemplateResult {
           disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
         };
         if (lvl.route.component) place(lvl.route.component);
-        else if (lvl.route.load) lvl.route.load().then((mod) => place(mod.default));
+        else if (lvl.route.load) {
+          const resume = captureContext();
+          lvl.route.load().then((mod) => resume(() => place(mod.default)));
+        }
       });
       onCleanup(() => {
         stop();

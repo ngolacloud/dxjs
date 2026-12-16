@@ -87,13 +87,17 @@ test("liveInvalidation invalidates query keys from a server event stream", async
     await tick();
     assert.equal(q.data(), 1, "first fetch");
 
-    liveInvalidation<SeivaEvent>(t, events, client, (ev) =>
+    // Created after an `await`, so outside the root's owner: dispose() cannot
+    // reach it (F92) and, now that an ended stream is reopened (ADR 0018), only
+    // stop() ends it.
+    const live = liveInvalidation<SeivaEvent>(t, events, client, (ev) =>
       ev.resource === "accounts" ? [["accounts"]] : [],
     );
     await tick();
     await tick();
     await tick();
     assert.equal(hits, 2, "the event invalidated ['accounts'] → refetch");
+    live.stop();
     dispose();
   });
 });
