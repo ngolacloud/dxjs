@@ -6,6 +6,8 @@
 // adapters that implement this port (see ./adapters.ts). Auth, retry and tracing
 // are interceptors over the port, so they work the same on every adapter.
 
+import { type TransportFailure, type FailureKind, tagFailure } from "./errors.ts";
+
 /** A pre-request→response call vs a server→client stream. */
 export type MethodKind = "unary" | "serverStream";
 
@@ -67,16 +69,16 @@ export interface Transport {
   readonly caps: TransportCaps;
 }
 
-/** A transport-layer error carrying a stable `code` (adapters may throw their own
- *  typed errors too; the unified error model is a later slice). */
-export interface TransportError extends Error {
+/** A transport-layer error carrying a stable `code`, plus the base failure
+ *  fields every protocol's error carries (ADR 0017). */
+export interface TransportError extends TransportFailure {
   code: string;
 }
-export function transportError(code: string, message: string): TransportError {
+export function transportError(code: string, message: string, kind: FailureKind = code === "unimplemented" ? "protocol" : "unknown", retryable = false): TransportError {
   const err = new Error(message) as TransportError;
   err.name = "TransportError";
   err.code = code;
-  return err;
+  return tagFailure(err, kind, retryable);
 }
 
 // --- Descriptor builder ----------------------------------------------------

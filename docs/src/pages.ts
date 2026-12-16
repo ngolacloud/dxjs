@@ -697,8 +697,8 @@ const r = createRouter([
 ]);
 r.outlet(document.getElementById("app"));
 
-// In UserDetail the loaded data is reactive:
-//   html\`<h1>\${() => c.data()?.name ?? "…"}</h1>\``,
+// In UserDetail the loaded data is reactive, and so is a failure (a 403):
+//   html\`<h1>\${() => c.error() ? "Not allowed" : c.data()?.name ?? "…"}</h1>\``,
     note: "Navigating /users/1 → /users/2 re-mounts ONLY the child; UsersLayout (and its signals) is preserved.",
   })}
 
