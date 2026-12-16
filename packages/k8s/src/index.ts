@@ -37,7 +37,8 @@ export interface WatchEvent {
 export interface ResourceStore {
   /** Apply one or more watch events (ADDED/MODIFIED upsert, DELETED remove). */
   apply(event: WatchEvent | WatchEvent[]): void;
-  /** Seed from an initial LIST response (replaces everything; sets the cursor). */
+  /** Seed from an initial LIST response (replaces everything). A given
+   *  `resourceVersion` becomes the cursor; an omitted one keeps the current cursor. */
   reset(items: K8sObject[], resourceVersion?: string): void;
   /** Reactive current objects, sorted by namespace then name. */
   list: Accessor<K8sObject[]>;
@@ -45,14 +46,31 @@ export interface ResourceStore {
   get(uid: string): K8sObject | undefined;
   /** The latest resourceVersion seen — the watch resume cursor. */
   resourceVersion: Accessor<string | undefined>;
+  /** How many objects (from the LIST or the watch) were skipped as malformed:
+   *  no uid, or — for one to keep — no string name. Reactive. Zero means none. */
+  invalid: Accessor<number>;
   /** Drop everything. */
   clear(): void;
 }
+
+// The LIST and the watch come from the same server, so they share one guard (S-06).
+// An object to keep needs a uid (its key) and a string name and namespace (what the
+// list sorts by, inside a computed — a bad one would throw during rendering, F124).
+const keyOf = (o: unknown): string | undefined => {
+  const uid = (o as K8sObject | null | undefined)?.metadata?.uid;
+  return typeof uid === "string" && uid ? uid : undefined;
+};
+const keepable = (o: unknown): o is K8sObject => {
+  if (!keyOf(o)) return false;
+  const m = (o as K8sObject).metadata;
+  return typeof m.name === "string" && (m.namespace == null || typeof m.namespace === "string");
+};
 
 export function createResourceStore(): ResourceStore {
   const map = new Map<string, K8sObject>();
   const version = signal<string[]>([]); // a token bumped on change to drive `list`
   const rv = signal<string | undefined>(undefined);
+  const invalid = signal(0);
   let tick = 0;
   const bump = (): void => {
     version.set([String(tick++)]);
@@ -72,10 +90,15 @@ export function createResourceStore(): ResourceStore {
     for (const e of events) {
       // Validate the event shape: a malformed event (no object/metadata/uid, or an
       // unknown type) must be SKIPPED, not throw and abort the whole batch. (L7)
-      const uid = e?.object?.metadata?.uid;
-      if (!uid || (e.type !== "DELETED" && e.type !== "ADDED" && e.type !== "MODIFIED")) continue;
-      if (e.type === "DELETED") map.delete(uid);
-      else map.set(uid, e.object); // ADDED or MODIFIED → upsert
+      // A DELETED needs only the uid; an upsert must be an object the list can sort.
+      const uid = keyOf(e?.object);
+      const upsert = e?.type === "ADDED" || e?.type === "MODIFIED";
+      if (!uid || !(upsert || e.type === "DELETED") || (upsert && !keepable(e.object))) {
+        invalid.set(invalid() + 1);
+        continue;
+      }
+      if (upsert) map.set(uid, e.object);
+      else map.delete(uid);
       const next = e.object.metadata.resourceVersion;
       if (next) rv.set(next); // watch is ordered: the latest event's RV is the cursor
     }
@@ -84,8 +107,13 @@ export function createResourceStore(): ResourceStore {
 
   const reset = (items: K8sObject[], resourceVersion?: string): void => {
     map.clear();
-    for (const o of items) map.set(o.metadata.uid, o);
-    rv.set(resourceVersion);
+    let bad = 0;
+    for (const o of Array.isArray(items) ? items : []) {
+      if (keepable(o)) map.set(o.metadata.uid, o);
+      else bad++; // F125: the LIST gets the guard the watch has
+    }
+    if (bad) invalid.set(invalid() + bad);
+    if (resourceVersion !== undefined) rv.set(resourceVersion); // F126: never erase it
     bump();
   };
 
@@ -95,9 +123,11 @@ export function createResourceStore(): ResourceStore {
     list: () => list(),
     get: (uid) => map.get(uid),
     resourceVersion: () => rv(),
+    invalid: () => invalid(),
     clear: () => {
       map.clear();
       rv.set(undefined);
+      invalid.set(0);
       bump();
     },
   };

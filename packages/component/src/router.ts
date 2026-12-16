@@ -23,6 +23,7 @@ import {
   createContext,
   provide,
   inject,
+  captureContext,
   type Accessor,
 } from "@dxjs/core";
 import { html, type TemplateResult } from "@dxjs/dom";
@@ -40,12 +41,15 @@ function safeDecode(s: string): string {
 }
 
 /** Per-level context passed to a route's component. `data()` is this level's
- *  loader result (undefined until it resolves, or when there is no loader). */
+ *  loader result (undefined until it resolves, or when there is no loader);
+ *  `error()` is what the loader threw or rejected with — a 403 the screen can
+ *  show as "forbidden", instead of an empty `data()` (S-03). */
 export interface RouteContext {
   path: string;
   params: Record<string, string>;
   query: URLSearchParams;
   data: Accessor<unknown>;
+  error: Accessor<unknown>;
 }
 
 /** A guard returns true (allow), false (block), or a path string (redirect). */
@@ -57,7 +61,10 @@ export interface Route {
   component?: Component<RouteContext>;
   /** …or a lazy one for code-splitting. */
   load?: () => Promise<{ default: Component<RouteContext> }>;
-  /** Run on activation; its result is exposed as `ctx.data()` (reactive). */
+  /** Runs once every guard of the matched chain has let the navigation through
+   *  (never for a blocked or redirected route — ADR 0021); its result is exposed
+   *  as `ctx.data()` and its failure as `ctx.error()` (reactive). Loaders of the
+   *  chain start together. A guard therefore cannot read `ctx.data()`. */
   loader?: (ctx: RouteContext) => unknown | Promise<unknown>;
   guard?: Guard;
   /** Child routes, mounted into this route's `Outlet()` (makes it a layout). */
@@ -89,6 +96,9 @@ export interface Router {
   /** Reactive full matched chain (root → leaf). */
   matches: Accessor<MatchLevel[]>;
   navigate(to: string, opts?: { replace?: boolean }): void;
+  /** Why the last navigation did not land where it was sent: a redirect loop
+   *  between guards (stopped after 10 redirects). Undefined when it did. */
+  error: Accessor<unknown>;
   /** Mount the matched chain into `host`; returns a disposer. */
   outlet(host: Element): () => void;
   dispose(): void;
@@ -179,37 +189,62 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     return { ...f, re, names };
   });
   const matchesSig = signal<MatchLevel[]>([]);
+  const errorSig = signal<unknown>(undefined);
 
-  function buildLevels(c: Compiled, m: RegExpExecArray, pathname: string, query: URLSearchParams): MatchLevel[] {
+  // Builds the matched chain WITHOUT running anything; `load` starts the loaders.
+  // The caller runs the guards first and calls `load` only when every guard has
+  // let the navigation through: a blocked or redirected route fetches nothing
+  // (ADR 0021, F12).
+  function buildLevels(
+    c: Compiled,
+    m: RegExpExecArray,
+    pathname: string,
+    query: URLSearchParams,
+  ): { levels: MatchLevel[]; load: () => void } {
     const params: Record<string, string> = {};
     c.names.forEach((n, i) => {
       params[n] = safeDecode(m[i + 1] ?? "");
     });
-    return c.chain.map((route, i) => {
+    const loads: Array<() => void> = [];
+    const levels = c.chain.map((route, i) => {
       const data = signal<unknown>(undefined);
-      const ctx: RouteContext = { path: pathname, params, query, data: () => data() };
-      // Loader runs on activation; its result flows into ctx.data() reactively.
-      if (route.loader) {
-        const out = route.loader(ctx);
-        if (out && typeof (out as Promise<unknown>).then === "function") {
-          (out as Promise<unknown>).then((v) => data.set(v)).catch(() => data.set(undefined));
-        } else {
-          data.set(out);
+      const error = signal<unknown>(undefined);
+      const ctx: RouteContext = { path: pathname, params, query, data: () => data(), error: () => error() };
+      // The loader's result flows into ctx.data() reactively, and its failure into
+      // ctx.error() — never swallowed into "no data".
+      const loader = route.loader;
+      if (loader) loads.push(() => {
+        try {
+          const out = loader(ctx);
+          if (out && typeof (out as Promise<unknown>).then === "function") {
+            (out as Promise<unknown>).then((v) => data.set(v), (e) => error.set(e));
+          } else {
+            data.set(out);
+          }
+        } catch (e) {
+          error.set(e);
         }
-      }
+      });
       const own = c.levelNames[i] ?? [];
       const key = route.path + "|" + own.map((n) => params[n]).join(",");
       return { route, ctx, key };
     });
+    // All loaders start together (in parallel), root first.
+    return { levels, load: () => loads.forEach((run) => run()) };
   }
 
-  const resolve = (): void => {
+  // Guards may redirect, and a redirect resolves again: two guards sending the user
+  // to each other recursed until the stack overflowed. Each navigation counts its
+  // hops and stops a loop after MAX_REDIRECTS (S-03).
+  const MAX_REDIRECTS = 10;
+  const resolve = (hops = 0): void => {
+    if (hops === 0) errorSig.set(undefined);
     const { pathname, search } = getLocation();
     const query = new URLSearchParams(search);
     for (const c of compiled) {
       const m = c.re.exec(pathname);
       if (!m) continue;
-      const levels = buildLevels(c, m, pathname, query);
+      const { levels, load } = buildLevels(c, m, pathname, query);
       // Guards run root → leaf; the first to block/redirect wins.
       let blocked = false;
       for (const lvl of levels) {
@@ -221,25 +256,34 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
           break;
         }
         if (typeof verdict === "string") {
-          navigate(verdict, { replace: true });
+          if (hops >= MAX_REDIRECTS) {
+            errorSig.set(new Error(`router: redirect loop — more than ${MAX_REDIRECTS} redirects, last at ${pathname}`));
+            blocked = true;
+            break;
+          }
+          go(verdict, true, hops + 1);
           return;
         }
       }
       if (blocked) break; // → fallback
+      load(); // every guard said yes: only now fetch
       matchesSig.set(levels);
       return;
     }
     if (options.fallback && pathname !== options.fallback) {
-      navigate(options.fallback, { replace: true });
+      go(options.fallback, true, hops + 1);
     } else {
       matchesSig.set([]);
     }
   };
 
-  function navigate(to: string, opts: { replace?: boolean } = {}): void {
+  function go(to: string, replace: boolean | undefined, hops: number): void {
     const hist = (globalThis as { history?: History }).history;
-    if (hist) hist[opts.replace ? "replaceState" : "pushState"](null, "", to);
-    resolve();
+    if (hist) hist[replace ? "replaceState" : "pushState"](null, "", to);
+    resolve(hops);
+  }
+  function navigate(to: string, opts: { replace?: boolean } = {}): void {
+    go(to, opts.replace, 0);
   }
 
   const onPop = (): void => resolve();
@@ -272,7 +316,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
         disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
       };
       if (lvl.route.component) place(lvl.route.component);
-      else if (lvl.route.load) lvl.route.load().then((mod) => place(mod.default));
+      else if (lvl.route.load) {
+        // The import settles outside the graph: resume under this effect's
+        // context, so the route sees what the app provided around the outlet.
+        const resume = captureContext();
+        lvl.route.load().then((mod) => resume(() => place(mod.default)));
+      }
     });
     onCleanup(() => {
       stop();
@@ -297,6 +346,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     current,
     matches: () => matchesSig(),
     navigate,
+    error: () => errorSig(),
     outlet,
     dispose() {
       if (win) win.removeEventListener("popstate", onPop);
@@ -336,7 +386,10 @@ export function Outlet(): TemplateResult {
           disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
         };
         if (lvl.route.component) place(lvl.route.component);
-        else if (lvl.route.load) lvl.route.load().then((mod) => place(mod.default));
+        else if (lvl.route.load) {
+          const resume = captureContext();
+          lvl.route.load().then((mod) => resume(() => place(mod.default)));
+        }
       });
       onCleanup(() => {
         stop();

@@ -362,7 +362,9 @@ function bindChild(comment: ChildNode, value: unknown, ds: Disposer[]): void {
     }
   };
 
-  // Keyed list: reuse rows by key (identity preserved), reorder by moving nodes.
+  // Keyed list: reuse rows by key (identity preserved), reorder by moving nodes —
+  // only the rows whose place changed (see `stay`): rows that keep their relative
+  // order stay in the document untouched.
   //
   // Each row is built inside its OWN root, which lives exactly as long as the row.
   // Built directly inside the list effect, the row's bindings would be owned by
@@ -373,6 +375,7 @@ function bindChild(comment: ChildNode, value: unknown, ds: Disposer[]): void {
   if (isList(value)) {
     const lr = value as ListResult<unknown>;
     const rows = new Map<unknown, Instance>();
+    let pos = new Map<unknown, number>(); // key → index in the last rendered order
     const disposeRows = (): void => {
       for (const [, row] of rows) {
         row.dispose();
@@ -400,9 +403,16 @@ function bindChild(comment: ChildNode, value: unknown, ds: Disposer[]): void {
       const arr = typeof lr.items === "function" ? lr.items() : lr.items;
       const seen = new Set<unknown>();
       const ordered: Instance[] = [];
+      const was: number[] = []; // each row's index in the last order, -1 if new
       arr.forEach((item, i) => {
         const k = lr.key(item, i);
+        if (seen.has(k)) {
+          // Two items cannot share one row: the first is shown, the rest dropped.
+          console.warn("dxjs list(): duplicate key, only its first item is shown:", k);
+          return;
+        }
         seen.add(k);
+        was.push(pos.get(k) ?? -1);
         let row = rows.get(k);
         if (!row) {
           row = buildRow(item, i);
@@ -417,8 +427,25 @@ function bindChild(comment: ChildNode, value: unknown, ds: Disposer[]): void {
           rows.delete(k);
         }
       }
+      // Rows in `stay` are already in order among themselves and do not move. Every
+      // other row goes before the next row that stays (or the anchor) — in
+      // document order, front to back: the order of insertion is observable (an
+      // <option> inserted later wins the selection of its <select>).
+      const keep = stay(was);
       const host = into();
-      for (const row of ordered) for (const n of row.nodes) host.insertBefore(n, anchor);
+      const before: Node[] = [];
+      let next: Node = anchor;
+      for (let i = ordered.length - 1; i >= 0; i--) {
+        before[i] = next;
+        const nodes = ordered[i]!.nodes;
+        if (keep[i] && nodes.length) next = nodes[0]!;
+      }
+      ordered.forEach((row, i) => {
+        if (!keep[i]) for (const n of row.nodes) host.insertBefore(n, before[i]!);
+      });
+      pos = new Map();
+      let j = 0;
+      for (const k of seen) pos.set(k, j++);
     }));
     // Row roots are not in the owner tree, so tear them down with the list: when its
     // instance is disposed (`ds`) and, as a backstop, with the scope that built it.
@@ -433,6 +460,30 @@ function bindChild(comment: ChildNode, value: unknown, ds: Disposer[]): void {
     place(v);
   }));
   ds.push(clear);
+}
+
+/** Marks the entries of `was` (old positions, -1 for a new row) that form a longest
+ *  increasing run: those rows are already in the right order among themselves, so
+ *  only the others need to move. O(n log n) (patience sorting). */
+function stay(was: number[]): boolean[] {
+  const prev: number[] = [];
+  const tails: number[] = []; // tails[l] = index in `was` ending a run of length l+1
+  for (let i = 0; i < was.length; i++) {
+    const v = was[i]!;
+    if (v < 0) continue;
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (was[tails[mid]!]! < v) lo = mid + 1;
+      else hi = mid;
+    }
+    prev[i] = lo ? tails[lo - 1]! : -1;
+    tails[lo] = i;
+  }
+  const keep: boolean[] = [];
+  for (let i = tails.length ? tails[tails.length - 1]! : -1; i >= 0; i = prev[i]!) keep[i] = true;
+  return keep;
 }
 
 function walk(node: Node, values: unknown[], idx: { v: number }, ds: Disposer[]): void {

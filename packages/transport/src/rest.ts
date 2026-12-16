@@ -17,10 +17,24 @@
 // `Idempotency-Key` header that lets the server dedupe the replay.
 
 import { type ResilienceOptions, attemptSignal, backoffDelay } from "./retry.ts";
+import {
+  type TransportFailure,
+  type ProblemDetails,
+  kindFromStatus,
+  isTransient,
+  problemOf,
+  correlation,
+  parseRetryAfter,
+  tagFailure,
+} from "./errors.ts";
 
-export interface HttpError extends Error {
+/** A non-2xx response. Carries the base failure fields (ADR 0017): `kind`,
+ *  `retryable`, `requestId`, `traceId`, `retryAfterMs`, plus the parsed RFC 9457
+ *  `problem` when the body is one. */
+export interface HttpError extends TransportFailure {
   status: number;
   body: unknown;
+  problem?: ProblemDetails;
 }
 
 export interface ClientOptions extends ResilienceOptions {
@@ -54,7 +68,7 @@ export interface Client {
   delete<T>(path: string, opts?: RequestOptions): Promise<T>;
 }
 
-function httpError(status: number, body: unknown): HttpError {
+function httpError(status: number, body: unknown, res?: Response, canRetry = false): HttpError {
   const title =
     body && typeof body === "object" && "title" in body
       ? String((body as { title: unknown }).title)
@@ -63,7 +77,12 @@ function httpError(status: number, body: unknown): HttpError {
   err.name = "HttpError";
   err.status = status;
   err.body = body;
-  return err;
+  const kind = kindFromStatus(status);
+  return tagFailure(err, kind, canRetry && isTransient(kind), {
+    problem: problemOf(body, res?.headers?.get("content-type")),
+    retryAfterMs: parseRetryAfter(res?.headers?.get("retry-after")),
+    ...correlation(res?.headers, body),
+  } as Partial<HttpError>);
 }
 
 function buildUrl(base: string, path: string, query?: RequestOptions["query"]): string {
@@ -111,9 +130,6 @@ function hasHeader(headers: Record<string, string>, name: string): boolean {
   return false;
 }
 
-function isHttpError(e: unknown): e is HttpError {
-  return e instanceof Error && e.name === "HttpError";
-}
 
 /** Create a REST client. */
 export function createClient(options: ClientOptions = {}): Client {
@@ -124,6 +140,8 @@ export function createClient(options: ClientOptions = {}): Client {
     const timeout = opts.timeout ?? options.timeout ?? 0;
     const retries = opts.retries ?? options.retries ?? 0;
     const backoff = opts.backoff ?? options.backoff ?? 0;
+    const jitter = opts.jitter ?? options.jitter ?? false;
+    const maxRetryAfter = opts.maxRetryAfter ?? options.maxRetryAfter ?? 30_000;
 
     const url = buildUrl(base, path, opts.query);
 
@@ -147,36 +165,45 @@ export function createClient(options: ClientOptions = {}): Client {
       // The caller's abort is final; a per-attempt timeout is retriable.
       const sig = attemptSignal(opts.signal, timeout);
       const init = sig ? { ...baseInit, signal: sig } : baseInit;
+      // Only fetch() and the body read are inside this try: whatever they throw is
+      // the network, the per-attempt timeout or the caller's abort, and is tagged
+      // here, where that is known. A bug anywhere else is NOT caught and tagged as
+      // a connection problem (F90).
+      let res: Response;
+      let text: string;
       try {
-        const res = await f(url, init);
-        const text = await res.text();
-        let data: unknown = null;
-        if (text) {
-          try {
-            data = JSON.parse(text);
-          } catch {
-            data = text;
-          }
-        }
-        if (res.ok) return data as T;
-        if (attempt < maxRetries && retriableStatus(res.status)) {
-          await backoffDelay(backoff, attempt + 1, opts.signal);
-          continue;
-        }
-        throw httpError(res.status, data);
+        res = await f(url, init);
+        text = await res.text();
       } catch (e) {
-        // A non-retriable HTTP status was thrown above — surface it as-is.
-        if (isHttpError(e)) throw e;
         // The caller cancelled: never retry, never swallow.
-        if (opts.signal?.aborted) throw e;
-        // Network error or per-attempt timeout: retry while budget remains
-        // (zero for a non-idempotent method without opt-in — see maxRetries).
+        if (opts.signal?.aborted) throw tagFailure(e, "aborted", false);
+        // Retry while budget remains (zero for a non-idempotent method without
+        // opt-in — see maxRetries).
         if (attempt < maxRetries) {
-          await backoffDelay(backoff, attempt + 1, opts.signal);
+          await backoffDelay(backoff, attempt + 1, opts.signal, jitter);
           continue;
         }
-        throw e;
+        const timedOut = (e as { name?: unknown } | null)?.name === "TimeoutError";
+        throw tagFailure(e, timedOut ? "timeout" : "network", canRetry);
       }
+      let data: unknown = null;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
+      }
+      if (res.ok) return data as T;
+      const err = httpError(res.status, data, res, canRetry);
+      // The server's Retry-After is a floor on the wait; one longer than the
+      // caller will sit through ends the retries, and the error carries it.
+      const after = err.retryAfterMs ?? 0;
+      if (attempt < maxRetries && retriableStatus(res.status) && after <= maxRetryAfter) {
+        await backoffDelay(backoff, attempt + 1, opts.signal, jitter, after);
+        continue;
+      }
+      throw err;
     }
   }
 

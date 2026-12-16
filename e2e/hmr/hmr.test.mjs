@@ -104,3 +104,69 @@ test("dxjs HMR preserves signal state across an edit, under a strict CSP", async
     await rm(WORK, { recursive: true, force: true });
   }
 });
+
+// A module with no hot boundary: an edit can only be applied by a full reload.
+const PLAIN = (heading) => `const host = document.getElementById("app");
+const h = document.createElement("h1");
+h.textContent = ${JSON.stringify(heading)};
+host.replaceChildren(h);
+window.__dxready = true;
+`;
+
+async function boot(entrySource) {
+  await rm(WORK, { recursive: true, force: true });
+  await mkdir(WORK, { recursive: true });
+  const entry = join(WORK, "app.ts");
+  await writeFile(entry, entrySource);
+  const server = createDevServer({ entry, root: WORK, port: 0, title: "hmr" });
+  const port = await server.listen();
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  const logs = [];
+  page.on("console", (m) => logs.push(m.type() + " " + m.text()));
+  const close = async () => {
+    await browser.close();
+    await server.close();
+    await rm(WORK, { recursive: true, force: true });
+  };
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__dxready === true, { timeout: 10000 });
+  return { entry, page, logs, close };
+}
+
+test("F27: an edit to a module without accept() reloads the page ONCE, not in a loop", async () => {
+  const { entry, page, close } = await boot(PLAIN("BEFORE"));
+  try {
+    let loads = 0;
+    page.on("load", () => loads++);
+    await writeFile(entry, PLAIN("AFTER"));
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "AFTER", { timeout: 8000 });
+    // Before the fix the reloaded page polled from 0, was handed the same update,
+    // reloaded again, and so on until the server restarted. Give it time to loop.
+    await new Promise((r) => setTimeout(r, 3000));
+    assert.equal(loads, 1, `the page loaded ${loads} times after one edit`);
+  } finally {
+    await close();
+  }
+});
+
+test("F29: a hot update that fails says so, and the next good save still applies", async () => {
+  const { entry, page, logs, close } = await boot(COUNTER("GOOD 1"));
+  try {
+    await writeFile(entry, COUNTER("BROKEN") + "\nconst = ;\n");
+    await page.waitForFunction(() => true);
+    const deadline = Date.now() + 8000;
+    while (!logs.some((l) => /hot update failed/.test(l)) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(
+      logs.some((l) => l.startsWith("error") && /hot update failed/.test(l) && /app\.ts/.test(l)),
+      `no error logged for the failed update: ${JSON.stringify(logs)}`,
+    );
+    assert.equal(await page.textContent("h1"), "GOOD 1", "the old code keeps running");
+    await writeFile(entry, COUNTER("GOOD 2"));
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "GOOD 2", { timeout: 8000 });
+  } finally {
+    await close();
+  }
+});

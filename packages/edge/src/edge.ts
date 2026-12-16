@@ -135,6 +135,11 @@ export function nodeListener(
         .then(async (response) => {
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
+          // setHeader REPLACES, and Headers yields each Set-Cookie on its own, so
+          // the loop above keeps only the last cookie (F44). Write them again as
+          // one list, which node sends as separate header lines.
+          const cookies = response.headers.getSetCookie();
+          if (cookies.length) res.setHeader("set-cookie", cookies);
           const buffer = Buffer.from(await response.arrayBuffer());
           res.end(buffer);
         })

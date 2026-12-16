@@ -18,7 +18,7 @@ jobs:
       # The one gate: no-eval + jsx-types + unit tests (native TS via the
       # `development` export condition) + size budgets. Mirrors `npm run check`
       # exactly so CI and local never drift.
-      - name: check (no-eval + jsx-types + 201 tests + size)
+      - name: check (no-eval + jsx-types + unit tests + size, every package budgeted)
         run: npm run check
       - name: build (esbuild → dist + .d.ts for all packages + demo bundles)
         run: npm run build
@@ -35,6 +35,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: strict-CSP browser proofs (render + canvas + charts + vanilla + live SSE + dashboard + shell)
         run: node scripts/build.mjs && node --test e2e/csp/csp.test.mjs e2e/csp/canvas.test.mjs e2e/csp/chart.test.mjs e2e/csp/vanilla.test.mjs e2e/csp/live.test.mjs e2e/csp/dash.test.mjs e2e/csp/shell.test.mjs
+      - name: release-tarball proof (pack → install outside the repo with the @dxjs registry blocked → Node, tsc, strict-CSP browser)
+        run: node --test e2e/tarball/tarball.test.mjs
       - name: HMR dev-server proof (signal survives an edit under strict CSP)
         run: npm run test:hmr
       - name: cloud-shell proof (Track D stack composed, under strict CSP)
