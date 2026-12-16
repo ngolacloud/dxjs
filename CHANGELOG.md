@@ -8,6 +8,17 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **OpenAPI int64 values keep every digit (T-07, ADR 0026).**
+  `compileValidator` refused the one JSON form that keeps an int64 exact: a
+  decimal string, as protobuf's JSON mapping writes it. It accepted instead a
+  number past 2^53 whose digits were already gone (`9007199254740993` arrives as
+  `…992`).
+
+  With `format: int64` or `uint64`, a decimal integer string is now valid, and
+  `minimum`/`maximum` compare it exactly as a BigInt. A number that is not a safe
+  integer is refused: "exceeds 2^53: send it as a string". A plain `integer` is
+  unchanged.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
