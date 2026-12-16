@@ -195,7 +195,9 @@ As propostas 0002–0006 acima ficam substituídas pela tabela abaixo. O 0005
 | #42 | `develop` | vários `Set-Cookie` no edge | S-05 (F44) | — | CI verde |
 | #43 | `develop` | HMR sem ciclo de reload, falha visível | DX-04 (F27, F29) | — | CI verde; 199→1 reload |
 | #44 | `develop` | `/@app/` com realpath | DX-04 (F26) | — | CI verde |
-| #45 | `develop` | dev instalado como dependência | DX-04 (F28) | — | — |
+| #45 | `develop` | dev instalado como dependência | DX-04 (F28) | — | CI verde |
+| #46 | #37 | ticket curto para o WebSocket | R-05 | — | CI verde |
+| #47 | `develop` | router: ciclo de redirecções e erro do loader | S-03 (parte) | — | CI verde; antes `RangeError` |
 
 **Integração medida.** Os 13 ramos fundidos por ordem numa worktree descartável
 deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo ponto
@@ -211,10 +213,10 @@ deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo pont
 - **I-3, resto:**
   - estado comum a `liveSignal`, `createLiveSource` e `streamFeed` (R-01);
   - replay por cursor (R-03);
-  - ticket WS (R-05).
+  - ~~ticket WS (R-05)~~: feito no #46.
 - **I-4, resto:**
   - adapters BFF/OIDC (S-02);
-  - 401/403 sem ciclo (S-03).
+  - 401 → um redirect (S-03, resto): depende da E10, porque os loaders correm antes das guardas.
 - **I-5, resto:** codegen (T-06) e precisão (T-07).
 - **I-1, resto:** contexto no SSR em streaming (SR-04).
 - **Decisões do dono:**
