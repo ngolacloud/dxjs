@@ -200,12 +200,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     m: RegExpExecArray,
     pathname: string,
     query: URLSearchParams,
-  ): { levels: MatchLevel[]; load: () => void } {
+  ): { levels: MatchLevel[]; load: (from: number) => void } {
     const params: Record<string, string> = {};
     c.names.forEach((n, i) => {
       params[n] = safeDecode(m[i + 1] ?? "");
     });
-    const loads: Array<() => void> = [];
+    const loads: Array<(() => void) | undefined> = [];
     const levels = c.chain.map((route, i) => {
       const data = signal<unknown>(undefined);
       const error = signal<unknown>(undefined);
@@ -213,7 +213,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       // The loader's result flows into ctx.data() reactively, and its failure into
       // ctx.error() — never swallowed into "no data".
       const loader = route.loader;
-      if (loader) loads.push(() => {
+      loads[i] = loader && (() => {
         try {
           const out = loader(ctx);
           if (out && typeof (out as Promise<unknown>).then === "function") {
@@ -229,8 +229,8 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       const key = route.path + "|" + own.map((n) => params[n]).join(",");
       return { route, ctx, key };
     });
-    // All loaders start together (in parallel), root first.
-    return { levels, load: () => loads.forEach((run) => run()) };
+    // The loaders from level `from` down start together (in parallel), root first.
+    return { levels, load: (from) => loads.forEach((run, i) => i >= from && run?.()) };
   }
 
   // Guards may redirect, and a redirect resolves again: two guards sending the user
@@ -266,7 +266,13 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
         }
       }
       if (blocked) break; // → fallback
-      load(); // every guard said yes: only now fetch
+      // A level whose key matches the one already held, from the root down, is the
+      // level the outlet keeps mounted: keep it — same ctx, no second fetch into a
+      // ctx no one would display. Only the levels that change load.
+      const held = matchesSig.peek();
+      let kept = 0;
+      while (kept < levels.length && held[kept]?.key === levels[kept]!.key) levels[kept] = held[kept]!, kept++;
+      load(kept); // every guard said yes: only now fetch
       matchesSig.set(levels);
       return;
     }

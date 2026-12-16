@@ -8,6 +8,15 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **A shared layout is loaded once, not on every child navigation.** The outlet
+  keeps a level mounted while its key is unchanged, for example a team layout
+  across `members` and `settings`. The router, however, rebuilt that level on
+  every navigation. The layout's loader fetched again into a context no one
+  displayed, while the mounted layout kept the first one. The router now keeps
+  the held levels whose keys match from the root down: one context, one load.
+  Only the levels that change run their loaders. What the screen shows is
+  unchanged; the wasted fetch is gone.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
