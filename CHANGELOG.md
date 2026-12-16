@@ -201,6 +201,16 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **The query cache forgets what nobody uses: `gcTime`** (Q-02). An entry with
+  no observer was kept forever, so a long-lived app grew its cache with every
+  key it had visited. Now, as in TanStack Query, it is removed `gcTime` after its
+  last observer left. The default is 5 minutes in a browser and `Infinity` on
+  the server; `Infinity` never removes. A delay past `setTimeout`'s limit (about
+  24 days) counts as `Infinity`, because the timer would otherwise fire at once
+  and empty the cache. When two users of a key ask different values, the
+  longest is kept. An entry warmed by `prefetch` with no observer is collected
+  the same way. In Node, the timer never keeps the process alive.
+
 - **`mutation()` in `@dxjs/query`: writes with pending, success and error, an
   optimistic update and its rollback** (Gate zero Q-01). The lifecycle is
   TanStack Query's: `onMutate` (apply the optimistic change, return what the

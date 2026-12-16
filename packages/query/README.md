@@ -24,6 +24,10 @@ client.clear();                        // the session ended (logout, tenant swit
 - **Dedupe:** concurrent `query()` for one key share a single in-flight request.
 - **Cache + SWR:** cached data shows immediately while a background refetch runs.
 - **Invalidate by prefix:** `invalidate(["todos"])` also matches `["todos", 1]`.
+- **Garbage collection:** an entry nobody observes is removed `gcTime` after its
+  last observer left (default 5 minutes in a browser, `Infinity` on the server;
+  `Infinity` never removes). When two users of a key ask different values, the
+  longest is kept.
 - **Session boundary:** `clear()` aborts every in-flight request (the `signal` the
   fetcher received), drops answers that arrive afterwards, forgets every cached
   value, and refetches the keys still on screen. Nothing of the previous user
