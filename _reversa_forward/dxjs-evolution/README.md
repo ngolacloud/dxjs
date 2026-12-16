@@ -175,7 +175,7 @@ requisito → teste que falha → alteração mínima → positivos e negativos 
 4. **ADR 0005 — Scope de publicação** (I-10). Ou um scope próprio no npm, ou um registry controlado, ou continuar só com tarballs. Mudar de scope é *breaking* para os consumidores (delonix-ui, seiva-console).
 5. **ADR 0006 — Orçamentos de tamanho** (I-0). Decide entre um orçamento do fecho por app e a subida justificada de `server`/`dom`, que estão a 99 % e 97 %.
 
-## 7b. Estado da execução (2026-12-16, 18h)
+## 7b. Estado da execução (2026-12-16, noite)
 
 Os números de ADR mudaram: os ADRs 0002–0016 já existiam como retroactivos em
 `_reversa_sdd/adrs/`, por isso as decisões novas começam no **0017** (`docs/adr/`).
@@ -198,6 +198,9 @@ As propostas 0002–0006 acima ficam substituídas pela tabela abaixo. O 0005
 | #45 | `develop` | dev instalado como dependência | DX-04 (F28) | — | CI verde |
 | #46 | #37 | ticket curto para o WebSocket | R-05 | — | CI verde |
 | #47 | `develop` | router: ciclo de redirecções e erro do loader | S-03 (parte) | — | CI verde; antes `RangeError` |
+| #48 | #47 | router: guardas antes dos loaders | E10 | 0021 | CI verde; 4 testes vermelhos antes |
+| #49 | #38 | `queryOptions` e a chave no contexto do fetcher | E7 (F97) | 0022 | CI verde |
+| #50 | `develop` | forms: caminho completo e erro do formulário | E8 (F130, F131) | 0023 | CI verde; muda `errors()` aninhado |
 
 **Integração medida.** Os 13 ramos fundidos por ordem numa worktree descartável
 deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo ponto
@@ -216,12 +219,15 @@ deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo pont
   - ~~ticket WS (R-05)~~: feito no #46.
 - **I-4, resto:**
   - adapters BFF/OIDC (S-02);
-  - 401 → um redirect (S-03, resto): depende da E10, porque os loaders correm antes das guardas.
+  - 401 → um redirect (S-03, resto): desbloqueado pelo #48 (as guardas correm antes dos loaders).
 - **I-5, resto:** codegen (T-06) e precisão (T-07).
 - **I-1, resto:** contexto no SSR em streaming (SR-04).
 - **Decisões do dono:**
-  - **E7:** a metade «fetcher» do F97. A metade `staleTime` foi medida e não se reproduz.
-  - **E8:** caminho numérico do `refine`, F131.
+  - ~~E7, E8, E10~~: decididas pelo dono a 2026-12-16 a partir do que dizem as
+    documentações de TanStack Query, SWR, zod, React Hook Form, Formik, React
+    Router e Vue Router. Construídas no #49, #50 e #48 (ADRs 0022, 0023, 0021).
+  - **Versão do #50:** muda o resultado de `errors()` para caminhos aninhados do
+    zod. Pelo VERSIONING.md é uma mudança de um export público.
   - **ADR do scope de publicação:** I-10.
 - **I-7 a I-14**, como na tabela acima.
 
