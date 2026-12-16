@@ -21,7 +21,10 @@ const BUDGETS = [
   { name: "@dxjs/core", entry: "packages/core/src/index.ts", budget: 2048 },
   // 3200 (was 3072): nested templates under an <svg> are parsed in the SVG
   // namespace (+~130 B), without which @dxjs/ui's icon() draws nothing.
-  { name: "@dxjs/dom", entry: "packages/dom/src/index.ts", budget: 3200 },
+  // 3456 (was 3200): keyed list() moves only the rows whose place changed
+  // (longest increasing run of old positions, +~240 B): a swap of 2 rows in
+  // 10 000 went from 10 000 insertions to 2.
+  { name: "@dxjs/dom", entry: "packages/dom/src/index.ts", budget: 3456 },
   { name: "@dxjs/jsx", entry: "packages/jsx/src/index.ts", budget: 1024 },
   { name: "@dxjs/component", entry: "packages/component/src/index.ts", budget: 2560 },
   // 3200 (was 3072): the security-audit hardening added per-sink guards to the SSR
