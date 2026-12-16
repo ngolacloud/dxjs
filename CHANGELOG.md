@@ -8,6 +8,20 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **An `openapi.json` pattern can no longer freeze the tab (F67, ADR 0020).** The
+  guard against catastrophic backtracking let three known exponential shapes
+  through. `((a+))+$` and `(a|a)*$` took about 1.5 s at 24 characters of input,
+  doubling every two, and the OWASP example `^(([a-z])+.)+[A-Z]([a-z])+$` grew the
+  same way. The client now runs only a subset it can bound: no repeated groups
+  (only `?` may follow a group), no backreferences or lookarounds, and at most two
+  unbounded repetitions. A pattern outside it is checked by the server only.
+
+- **A pattern the client will not run is no longer dropped silently (N5).**
+  `openapi()` returns `problems` (operation, field, pattern, reason) and logs one
+  warning. `{ strict: true }` throws a `ContractError` instead, and
+  `unsupportedPattern()` says why a given pattern is refused. The compiled-pattern
+  cache is bounded.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
