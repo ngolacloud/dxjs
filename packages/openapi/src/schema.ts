@@ -30,27 +30,93 @@ export type SchemaValidator = (values: Record<string, unknown>) => Record<string
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// `schema.pattern` comes from the (untrusted) runtime openapi.json and is run
-// against user input, so a catastrophic-backtracking pattern such as ^(a+)+$ is a
-// ReDoS vector (exponential time, freezes the tab). Defence: (1) reject patterns
-// whose shape is a nested quantifier — a quantifier applied to a group that already
-// contains one, the classic exponential form — and (2) cap the input length handed
-// to the matcher. A rejected/oversized pattern is treated as "no pattern", exactly
-// like an unparseable one. Compiled regexes are cached (was recompiled per call).
-const NESTED_QUANTIFIER = /\([^()]*[+*{][^()]*\)[+*{?]/;
+/** A `pattern` the client will not run, and why (ADR 0020). */
+export interface ContractProblem {
+  /** The operation it belongs to, when known (set by `openapi()`). */
+  operation?: string;
+  field: string;
+  pattern: string;
+  reason: string;
+}
+
+// `schema.pattern` comes from the (untrusted) runtime openapi.json and runs against
+// what the user types, on a backtracking engine with no timeout. A heuristic for
+// "nested quantifier" let three exponential shapes through (F67), so the client
+// runs only a SUBSET it can bound, checked token by token (ADR 0020):
+//   - only `?` may follow a group: a repeated group is where the exponential
+//     shapes live — (a+)+, ((a+))+, (a|a)*, the OWASP ^(([a-z])+.)+… ;
+//   - no backreference, no lookaround;
+//   - at most two unbounded repetitions (*, +, {n,}, or a bound above 64): two cost
+//     1.7 ms on 2048 characters, three cost 1.2 s (measured).
+// A pattern outside the subset is not run — the server stays the authority — and
+// it is REPORTED, never dropped silently (N5). The input handed to the matcher is
+// capped as well.
 const MAX_PATTERN_INPUT = 2048;
+const MAX_UNBOUNDED = 2;
+const BIG_BOUND = 64;
+
+/** Why `src` is outside the supported pattern subset, or null when it is inside. */
+export function unsupportedPattern(src: string): string | null {
+  try {
+    new RegExp(src);
+  } catch {
+    return "does not compile";
+  }
+  let unbounded = 0;
+  let prev = 0; // what a quantifier would apply to: 0 nothing, 1 an atom, 2 a group
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (c === "\\") {
+      if (/[1-9k]/.test(src[i + 1] ?? "")) return "uses a backreference";
+      i++;
+      prev = 1;
+      continue;
+    }
+    if (c === "[") {
+      i++;
+      if (src[i] === "^") i++;
+      if (src[i] === "]") i++;
+      for (; i < src.length && src[i] !== "]"; i++) if (src[i] === "\\") i++;
+      prev = 1;
+      continue;
+    }
+    if (c === "(") {
+      if (/^\(\?<?[=!]/.test(src.slice(i, i + 4))) return "uses a lookaround";
+      prev = 0;
+      continue;
+    }
+    if (c === ")") {
+      prev = 2;
+      continue;
+    }
+    let max = -1; // the quantifier's upper bound; -1: c is not a quantifier
+    if (c === "?") max = 1;
+    else if (c === "*" || c === "+") max = Infinity;
+    else if (c === "{") {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i));
+      if (m) {
+        max = m[2] === undefined ? Number(m[1]) : m[3] ? Number(m[3]) : Infinity;
+        i += m[0].length - 1;
+      }
+    }
+    if (max < 0 || prev === 0) {
+      prev = c === "|" || c === "^" || c === "$" ? 0 : 1;
+      continue;
+    }
+    if (src[i + 1] === "?") i++; // lazy: same bound
+    if (prev === 2 && max > 1) return "repeats a group (only ? may follow a group)";
+    if (max > BIG_BOUND && ++unbounded > MAX_UNBOUNDED) return `has more than ${MAX_UNBOUNDED} unbounded repetitions`;
+    prev = 0;
+  }
+  return null;
+}
+
 const reCache = new Map<string, RegExp | null>();
 function safePattern(src: string): RegExp | null {
   const hit = reCache.get(src);
   if (hit !== undefined) return hit;
-  let re: RegExp | null = null;
-  if (!NESTED_QUANTIFIER.test(src)) {
-    try {
-      re = new RegExp(src);
-    } catch {
-      re = null; // an unparseable server pattern is not a client error
-    }
-  }
+  const re = unsupportedPattern(src) ? null : new RegExp(src);
+  if (reCache.size >= 256) reCache.clear(); // bounded: patterns come from data (N5)
   reCache.set(src, re);
   return re;
 }
@@ -101,11 +167,21 @@ function checkValue(schema: JsonSchema, value: unknown): string | null {
   return null;
 }
 
-/** Compile an object schema into a @dxjs/forms validator. */
-export function compileValidator(schema: JsonSchema, resolve: Resolver = () => undefined): SchemaValidator {
+/** Compile an object schema into a @dxjs/forms validator. Every `pattern` outside
+ *  the supported subset is passed to `report` (it is not run on the client). */
+export function compileValidator(
+  schema: JsonSchema,
+  resolve: Resolver = () => undefined,
+  report: (problem: ContractProblem) => void = () => {},
+): SchemaValidator {
   const root = deref(schema, resolve);
   const props = root.properties ?? {};
   const required = new Set(root.required ?? []);
+  for (const field of Object.keys(props)) {
+    const pattern = deref(props[field]!, resolve).pattern;
+    const reason = pattern == null ? null : unsupportedPattern(pattern);
+    if (reason) report({ field, pattern: pattern!, reason });
+  }
   return (values) => {
     const errors: Record<string, string> = {};
     const v = values ?? {};

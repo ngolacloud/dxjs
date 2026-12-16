@@ -48,7 +48,10 @@ const BUDGETS = [
   { name: "@dxjs/ui", entry: "packages/ui/src/index.ts", budget: 34816 },
   { name: "@dxjs/query", entry: "packages/query/src/index.ts", budget: 2048 },
   { name: "@dxjs/forms", entry: "packages/forms/src/index.ts", budget: 2048 },
-  { name: "@dxjs/openapi", entry: "packages/openapi/src/index.ts", budget: 2048 },
+  // 2304 (was 2048): the pattern subset (ADR 0020) — a token-by-token check that
+  // refuses repeated groups, backreferences, lookarounds and a third unbounded
+  // repetition, plus ContractError/problems so a refusal is never silent (+~620 B).
+  { name: "@dxjs/openapi", entry: "packages/openapi/src/index.ts", budget: 2304 },
   { name: "@dxjs/soap", entry: "packages/soap/src/index.ts", budget: 2048 },
   { name: "@dxjs/proto", entry: "packages/proto/src/index.ts", budget: 1536 },
   { name: "@dxjs/seiva", entry: "packages/seiva/src/index.ts", budget: 2048 },
