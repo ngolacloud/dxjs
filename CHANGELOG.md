@@ -8,6 +8,20 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **A keyed `list()` moves only the rows whose place changed (Gate zero N2).** Every
+  update re-inserted every row: swapping two rows of 10 000 meant 10 000
+  insertions and 10 000 removals in the DOM, removing one row meant 9 999. Now the
+  rows whose old positions already form the longest increasing run stay where they
+  are, and only the rest move. Measured in Chromium on 10 000 rows
+  (`npm run bench:list`): a swap makes 2 insertions and 2 removals; removing one
+  row moves nothing; appending 1 000 inserts those 1 000 and nothing else. The
+  dom budget goes from 3200 to 3456 B (measured 3353).
+
+- **A duplicate key in `list()` no longer moves its row around silently.** Two
+  items with one key shared one row, which ended up at the position of the last
+  of them. Now the first item is shown, the others are left out, and
+  `console.warn` names the key.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
