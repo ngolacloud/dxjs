@@ -287,7 +287,8 @@ html\`\${Badge({ count: () => total(), onPick: pick })}\``,
     })}
 
     ${h2("Cross-cutting state — context, not prop-drilling")}
-    ${p("For things every feature needs — the API client, the current tenant, the theme — use createContext + provide/inject. provide() wraps a subtree synchronously at construction; inject(ctx) reads the nearest provided value. It is dependency injection scoped by the owner tree, with no hierarchical-injector ceremony.")}
+    ${p("For things every feature needs — the API client, the current tenant, the theme — use createContext + provide/inject. provide() wraps a subtree; inject(ctx) reads the nearest provided value. It is dependency injection scoped by the owner tree, with no hierarchical-injector ceremony: every effect and computed keeps the context it was created under, so a row a list gains later, a branch shown later and a lazy route all see the same provider as the first render did.")}
+    ${p("A plain callback — an event handler, a timer — runs outside the tree. Read inject() at the top of the component and close over the value, or, for work that builds UI after a promise settles, take captureContext() first and run the continuation through it.")}
     ${example({
       title: "Provide once, inject anywhere below",
       code: `import { createContext, provide, inject } from "@dxjs/core";
