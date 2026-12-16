@@ -112,7 +112,16 @@ async function poll(since: number): Promise<void> {
     if (res.status === 200) {
       const msg = (await res.json()) as PollMessage;
       next = msg.epoch;
-      for (const u of msg.updates) await applyUpdate(u);
+      for (const u of msg.updates) {
+        try {
+          await applyUpdate(u);
+        } catch (err) {
+          // The new source failed (a syntax error answers 500, the import
+          // rejects): the old code keeps running, so say so (F29). The next save
+          // brings a new version and is tried afresh.
+          console.error("[dxjs] hot update failed for " + u.path + " — the previous version is still running", err);
+        }
+      }
     }
     // 204 → nothing changed within the window; just poll again.
   } catch {
@@ -127,5 +136,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-poll(0);
+// Poll from the epoch the page was served at (F27); 0 for a page without it.
+const served = Number(document.querySelector('meta[name="dx-hmr-epoch"]')?.getAttribute("content"));
+poll(Number.isFinite(served) && served >= 0 ? served : 0);
 console.log("[dxjs] dev client connected — HMR via long-poll under strict CSP");
