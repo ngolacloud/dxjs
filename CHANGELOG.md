@@ -8,6 +8,15 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/k8s`: the initial LIST gets the guard the watch has (F124, F125, F126).**
+  The watch path skipped malformed events, but `reset()` threw on the first one
+  (`reset([{}])`). An event with a uid and no name was accepted, and then
+  `list()` threw while sorting — inside a computed, during rendering, far from the
+  event. Both paths now keep only objects with a uid and a string name (a
+  `DELETED` still needs only the uid), and a new reactive `invalid()` counts what
+  was skipped. `reset(items)` without a `resourceVersion` keeps the resume cursor
+  instead of erasing it.
+
 - **`appShell` renders `search` and `topbar` together.** They were alternatives:
   whichever came second was silently dropped, because `search` won and `topbar`
   only ever appeared in its absence. A console that has to keep something on
