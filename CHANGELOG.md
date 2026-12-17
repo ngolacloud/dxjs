@@ -8,6 +8,16 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`@dxjs/logs` ingests in linear time, and never hides `fatal`** (R-06, F136,
+  F137). Each `append` concatenated, sorted and copied the whole buffer, and each
+  read filtered it all again. 8000 lines, one at a time with a read after each,
+  took 1.8 s, and 4.5 s with a text filter. They now take about 45 ms. A line in
+  time order goes to the end, and a late one is placed by binary search. The
+  filtered view follows appends and drops, so each line is filtered once. A
+  level outside the four used to vanish, `fatal` included. Now `fatal`,
+  `critical` and unknown levels rank above `error`, and the usual aliases
+  (`trace`, `verbose`, `notice`, `warning`, `err`) join their level.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
