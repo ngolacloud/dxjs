@@ -6,7 +6,7 @@
 // with `zodValidate(schema)` (duck-typed; @dxjs/forms does NOT depend on zod). No
 // eval, no globals; built on @dxjs/core.
 
-import { signal, computed, untrack, type Accessor } from "@dxjs/core";
+import { signal, computed, untrack, batch, onCleanup, type Accessor } from "@dxjs/core";
 
 /**
  * Validation messages keyed by field path. A top-level field is its own name; a
@@ -15,6 +15,10 @@ import { signal, computed, untrack, type Accessor } from "@dxjs/core";
  */
 export type FieldErrors<V> = Partial<Record<keyof V, string>> & { [path: string]: string | undefined };
 export type Validator<V> = (values: V) => FieldErrors<V>;
+/** A check that needs the server (is this name taken?). It gets the values and an
+ *  `AbortSignal` that fires when newer values replace them; a rejection becomes
+ *  the form's error ({@link FORM_ERROR}). */
+export type AsyncValidator<V> = (values: V, ctx: { signal: AbortSignal }) => Promise<FieldErrors<V>>;
 
 /** The key of the error that belongs to the whole form, not to one field: a
  *  cross-field rule such as "the passwords do not match" (ADR 0023). */
@@ -43,12 +47,21 @@ export interface Form<V extends Record<string, unknown>> {
   touched<K extends keyof V>(name: K): Accessor<boolean>;
   /** True once any value differs from the initial values. */
   dirty: Accessor<boolean>;
+  /** False while the async check is pending or in flight: "valid" is not known yet. */
   isValid: Accessor<boolean>;
+  /** True from an edit that passes the sync rules until the async check of those
+   *  values answers. Always false without `asyncValidate`. */
+  validating: Accessor<boolean>;
+  /** True while a submit runs: awaiting the async check, then `onValid`'s promise.
+   *  A submit started meanwhile is ignored (no double submit). */
+  isSubmitting: Accessor<boolean>;
   /** Handlers for binding a single field to an input. */
   field<K extends keyof V>(name: K): FieldBinding<V[K]>;
   /** Returns a submit handler: marks all fields touched, validates, and calls
-   *  `onValid(values)` only when the form is valid. */
-  handleSubmit(onValid: (values: V) => void): (event?: { preventDefault?: () => void }) => void;
+   *  `onValid(values)` only when the form is valid. A pending async check runs at
+   *  once and is awaited first. The handler's promise settles with `onValid`'s,
+   *  and rejects with it: a failed save is the caller's to handle. */
+  handleSubmit(onValid: (values: V) => unknown): (event?: { preventDefault?: () => void }) => Promise<void>;
   /** Restore the initial values and clear touched state. */
   reset(): void;
 }
@@ -56,6 +69,13 @@ export interface Form<V extends Record<string, unknown>> {
 export interface FormOptions<V> {
   initial: V;
   validate?: Validator<V>;
+  /** Runs only when `validate` passes, `asyncDebounce` ms after the last edit
+   *  (and on creation); the newest values win, an older call is aborted and its
+   *  answer dropped. Its errors join `validate`'s, and any edit clears them until
+   *  the new answer comes. */
+  asyncValidate?: AsyncValidator<V>;
+  /** Milliseconds of quiet before `asyncValidate` runs. Default 300. */
+  asyncDebounce?: number;
 }
 
 /** Create a reactive form over `initial` values with optional `validate`. */
@@ -64,15 +84,63 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
   const values = signal<V>({ ...initial });
   const touchedMap = signal<Record<string, boolean>>({});
 
-  const errors = computed<FieldErrors<V>>(() => (options.validate ? options.validate(values()) : {}));
-  const isValid = computed(() => Object.keys(errors()).length === 0);
+  const asyncErrors = signal<FieldErrors<V>>({});
+  const validating = signal(false);
+  const submitting = signal(false);
+  const syncErrors = computed<FieldErrors<V>>(() => (options.validate ? options.validate(values()) : {}));
+  const errors = computed<FieldErrors<V>>(() => ({ ...asyncErrors(), ...syncErrors() }));
+  const isValid = computed(() => Object.keys(errors()).length === 0 && !validating());
   const dirty = computed(() => {
     const v = values();
     return (Object.keys(initial) as Array<keyof V>).some((k) => !Object.is(v[k], initial[k]));
   });
 
+  // FM-02. `ctrl` names the one check whose answer may land; any edit replaces
+  // it, so an older answer finds itself stale and is dropped.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let ctrl: AbortController | undefined;
+  let running: Promise<void> | undefined;
+  const stop = (): void => {
+    clearTimeout(timer);
+    ctrl?.abort();
+    timer = ctrl = running = undefined;
+  };
+  const check = (): Promise<void> => {
+    timer = undefined;
+    const c = (ctrl = new AbortController());
+    const v = untrack(values);
+    return (running = Promise.resolve()
+      .then(() => options.asyncValidate!(v, { signal: c.signal }))
+      .catch((err: unknown) => ({ [FORM_ERROR]: err instanceof Error ? err.message : String(err) }) as FieldErrors<V>)
+      .then((found) => {
+        if (ctrl !== c) return;
+        ctrl = running = undefined;
+        batch(() => {
+          asyncErrors.set(found || {});
+          validating.set(false);
+        });
+      }));
+  };
+  const schedule = (): void => {
+    if (!options.asyncValidate) return;
+    stop();
+    const ok = Object.keys(untrack(syncErrors)).length === 0;
+    batch(() => {
+      asyncErrors.set({});
+      validating.set(ok);
+    });
+    if (ok) timer = setTimeout(check, options.asyncDebounce ?? 300);
+  };
+  // Submit skips the debounce, and follows edits made while it waits.
+  const settle = async (): Promise<void> => {
+    while (timer || running) await (timer ? (clearTimeout(timer), check()) : running);
+  };
+  onCleanup(stop);
+  schedule();
+
   const setValue = <K extends keyof V>(name: K, value: V[K]): void => {
     values.update((o) => ({ ...o, [name]: value }));
+    schedule();
   };
   const touch = (name: keyof V): void => {
     touchedMap.update((t) => (t[name as string] ? t : { ...t, [name as string]: true }));
@@ -95,6 +163,8 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     touched: (name) => () => !!touchedMap()[name as string],
     dirty,
     isValid,
+    validating,
+    isSubmitting: submitting,
     field: (name) => ({
       value: () => values()[name],
       onInput: (event) => setValue(name, event.target.value as V[typeof name]),
@@ -102,13 +172,25 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     }),
     handleSubmit: (onValid) => (event) => {
       event?.preventDefault?.();
+      if (untrack(submitting)) return Promise.resolve();
       // Mark everything touched so all errors show after a submit attempt.
       touchedMap.set((Object.keys(initial) as string[]).reduce((t, k) => ((t[k] = true), t), {} as Record<string, boolean>));
-      if (untrack(() => isValid())) onValid(untrack(() => values()));
+      const finish = (): unknown => (untrack(isValid) ? onValid(untrack(values)) : undefined);
+      submitting.set(true);
+      let out: unknown;
+      let later = false;
+      try {
+        out = timer || running ? settle().then(finish) : finish();
+        later = typeof (out as PromiseLike<unknown> | undefined)?.then === "function";
+      } finally {
+        if (!later) submitting.set(false);
+      }
+      return later ? Promise.resolve(out).then(() => {}).finally(() => submitting.set(false)) : Promise.resolve();
     },
     reset: () => {
       values.set({ ...initial });
       touchedMap.set({});
+      schedule();
     },
   };
 }

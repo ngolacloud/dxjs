@@ -6,6 +6,22 @@ all `@dxjs/*` packages share one version line.
 
 ## Unreleased
 
+### Added
+
+- **`@dxjs/forms`: async validation, and no double submit** (FM-02, FM-03).
+  `createForm({ asyncValidate, asyncDebounce })` runs a check that needs the
+  server ("is this name taken?") once the sync rules pass, `asyncDebounce` ms
+  (default 300) after the last edit. It gets an `AbortSignal`; an edit aborts the
+  call in flight and drops its answer, so an older answer never lands on newer
+  values. `validating()` is true from the edit until the answer, and `isValid()`
+  is false meanwhile. A rejection becomes the form's error (`formError()`).
+
+  `handleSubmit` runs a pending check at once, waits for it, and follows edits
+  made while it waits. `isSubmitting()` is true until `onValid`'s promise
+  settles; a submit started meanwhile is ignored. The handler now returns that
+  promise (it rejects when `onValid` does). With no `asyncValidate` and a
+  synchronous `onValid`, the submit still runs in the same tick.
+
 ### Fixed
 
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
