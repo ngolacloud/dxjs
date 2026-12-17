@@ -33,7 +33,11 @@ createServer(nodeListener(handler)).listen(8080);
   an optional strict `Content-Security-Policy` header.
 - Unknown paths resolve to `404`.
 - `nodeListener(handler)` bridges a Web-fetch handler to a Node
-  `http.createServer` request listener.
+  `http.createServer` request listener. The body is streamed: an SSR shell
+  reaches the browser before its suspense boundaries resolve, and a slow
+  client applies backpressure. A client that leaves cancels the body, which
+  stops the render. A body that fails half-way cuts the connection, so a
+  truncated page never looks complete.
 
 ## Native gRPC (`grpc.ts`)
 

@@ -8,6 +8,14 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **`nodeListener` streams the response in Node** (SR-02, F42). It awaited
+  `response.arrayBuffer()`, so an SSR stream left only when its last boundary
+  resolved: the shell could not paint early, and `@dxjs/dev` served through the
+  same path. The body now goes out chunk by chunk, with backpressure from a slow
+  client. A client that leaves cancels the body, which stops the render. A body
+  that fails after the head went out cuts the connection, so a truncated page
+  does not look complete. A `HEAD` request cancels the body without rendering it.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
