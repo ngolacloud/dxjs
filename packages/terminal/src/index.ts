@@ -38,7 +38,8 @@ export interface TerminalOptions {
 export interface Terminal {
   /** Reactive visible lines (completed lines + the live partial last line). */
   lines: Accessor<string[]>;
-  /** Feed raw output (handles partial lines and \r\n / lone \r). */
+  /** Feed raw output. Partial lines join; `\n` and `\r\n` end a line; a lone
+   *  `\r` moves to column 0 and what follows writes over the line. */
   write(chunk: string): void;
   /** Submit an input line: echo (if enabled) + call onInput with it + "\n". */
   input(line: string): void;
@@ -63,19 +64,32 @@ export function createTerminal(options: TerminalOptions = {}): Terminal {
   const linesSig = signal<string[]>([]);
   let completed: string[] = [];
   let pending = ""; // the current, not-yet-newline-terminated line
+  // The cursor's column in `pending`: text writes over what is there. Past the
+  // end of the line it means the end, so a new line needs no reset.
+  let col = 0;
 
   const publish = (): void => {
     linesSig.set(pending ? [...completed, pending] : [...completed]);
   };
 
   const write = (chunk: string): void => {
-    // Normalise newlines; a lone \r (cursor to column 0) just drops its line's
-    // start for this line-oriented terminal — we keep it simple and strip it.
-    const text = (pending + chunk).replace(/\r\n/g, "\n").replace(/\r/g, "");
-    const parts = text.split("\n");
-    pending = parts.pop() ?? "";
-    for (const line of parts) completed.push(line);
-    if (completed.length > maxLines) completed = completed.slice(completed.length - maxLines);
+    // \n ends the line (so does \r\n, even split across chunks). A lone \r moves
+    // the cursor to column 0 and what follows writes over the line, as a terminal
+    // does: a progress bar stays one line. Only the new chunk is read (F118:
+    // re-reading `pending + chunk` and stripping \r made such a bar grow,
+    // quadratically).
+    chunk.split("\n").forEach((part, i) => {
+      if (i) {
+        completed.push(pending);
+        pending = "";
+      }
+      part.split("\r").forEach((text, j) => {
+        if (j) col = 0;
+        pending = pending.slice(0, col) + text + pending.slice(col + text.length);
+        col += text.length;
+      });
+    });
+    if (completed.length > maxLines) completed.splice(0, completed.length - maxLines);
     publish();
   };
 
