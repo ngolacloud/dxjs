@@ -123,3 +123,44 @@ const save = f.handleSubmit(
   `onInvalid` when the submit is blocked. `@dxjs/forms` does not touch the DOM,
   so focusing the field is yours.
 
+## Nested values and lists of rows
+
+`value`, `setValue` and `field` take a dotted path as well as a key. The path is
+typed: a misspelt step, a row index that is not a number, or a value of the
+wrong type is a compile error.
+
+```ts
+interface Encomenda {
+  cliente: { nome: string; nif: string };
+  linhas: Array<{ nome: string; qtd: number }>;
+}
+const f = createForm<Encomenda>({ initial: { cliente: { nome: "", nif: "" }, linhas: [] } });
+
+f.setValue("cliente.nif", "5417");             // copies only cliente
+html`<input @input=${f.field("cliente.nif").onInput} />`;
+
+const linhas = f.array("linhas");
+linhas.append({ nome: "disco", qtd: 1 });
+// Keyed by the row's key: a row's DOM moves with it. Its index can change, so
+// the row looks it up when it needs it, rather than keeping the one it had.
+html`${list(() => linhas.keys(), (k) => k, (k) => {
+  const at = () => linhas.keys().indexOf(k);
+  return html`<input @input=${(e: Event) => f.setValue(`linhas.${at()}.qtd`, Number((e.target as HTMLInputElement).value))} />
+              <button @click=${() => linhas.remove(at())}>×</button>`;
+})}`;
+```
+
+- **`setValue` by path** copies the objects and arrays it walks, and keeps the
+  identity of the rest. A missing step is created: an array for a numeric key,
+  an object otherwise. A top-level key that has a dot in its name is still read
+  as one key, as before.
+- **`array(path)`** gives `items()`, `keys()`, `append`, `insert`, `remove` and
+  `move`. Each row keeps its key through `insert`, `remove` and `move`, so a
+  `list()` keyed by it moves the row's DOM instead of re-creating it. An array
+  replaced from outside with another length is new rows, with new keys. An
+  index out of range changes nothing.
+- **Errors follow the rows.** A validator runs on the new values, so a removed
+  row takes its error away, and the next row's error moves up with it. A server
+  error is keyed by index, and would then point at the wrong row. So editing a
+  path also clears the server errors under it and above it.
+

@@ -20,6 +20,51 @@ export type Validator<V> = (values: V) => FieldErrors<V>;
  *  the form's error ({@link FORM_ERROR}). */
 export type AsyncValidator<V> = (values: V, ctx: { signal: AbortSignal }) => Promise<FieldErrors<V>>;
 
+type Depth = [never, 0, 1, 2, 3, 4];
+/** The named keys of `T`, without an index signature's `string`/`number`. */
+type Named<T> = keyof { [K in keyof T as string extends K ? never : number extends K ? never : K]: 0 } & string;
+/** Every dotted path into `T`: `"cliente"`, `"cliente.nif"`, `"linhas"`,
+ *  `` `linhas.${number}` ``, `` `linhas.${number}.qtd` ``… (five levels deep). */
+export type Path<T, D extends number = 5> = [D] extends [never]
+  ? never
+  : T extends readonly (infer E)[]
+    ? `${number}` | `${number}.${Path<E, Depth[D]>}`
+    : T extends Date | RegExp | ((...a: never[]) => unknown)
+      ? never
+      : T extends object
+        ? { [K in Named<T>]: K | `${K}.${Path<T[K], Depth[D]>}` }[Named<T>]
+        : never;
+/** The type of the value at `P` in `T`. */
+export type PathValue<T, P extends string> = P extends `${infer K}.${infer R}`
+  ? PathValue<Step<T, K>, R>
+  : Step<T, P>;
+type Step<T, K extends string> = T extends readonly (infer E)[]
+  ? K extends `${number}`
+    ? E
+    : never
+  : K extends keyof NonNullable<T>
+    ? NonNullable<T>[K]
+    : never;
+/** A key with a dot is a path: the key overloads refuse it, so a misspelt path
+ *  is an error even when `V` has an index signature. */
+type NoDot<K> = K extends `${string}.${string}` ? never : unknown;
+/** The paths in `T` that hold an array. */
+export type ArrayPath<T> = { [P in Path<T>]: PathValue<T, P> extends readonly unknown[] ? P : never }[Path<T>];
+
+/** Rows of an array field, with a key that follows each row (for `list()`). */
+export interface FieldArray<E> {
+  items: Accessor<E[]>;
+  /** One key per row, stable across `insert`, `remove` and `move`. An array
+   *  replaced from outside with another length is new rows, with new keys. */
+  keys: Accessor<number[]>;
+  append(item: E): void;
+  insert(index: number, item: E): void;
+  /** Out of range: nothing changes. */
+  remove(index: number): void;
+  /** Out of range: nothing changes. */
+  move(from: number, to: number): void;
+}
+
 /** The key of the error that belongs to the whole form, not to one field: a
  *  cross-field rule such as "the passwords do not match" (ADR 0023). */
 export const FORM_ERROR = "";
@@ -35,8 +80,13 @@ export interface FieldBinding<T> {
 export interface Form<V extends Record<string, unknown>> {
   /** Reactive snapshot of all field values. */
   values: Accessor<V>;
-  value<K extends keyof V>(name: K): Accessor<V[K]>;
-  setValue<K extends keyof V>(name: K, value: V[K]): void;
+  /** A value by its key, or a nested one by its dotted path (`"linhas.0.qtd"`). */
+  value<P extends Path<V>>(path: P): Accessor<PathValue<V, P>>;
+  value<K extends keyof V>(name: K & NoDot<K>): Accessor<V[K]>;
+  /** Replace the value at a key or a dotted path, copying only the branch it
+   *  walks; a missing step is created (an array for a numeric key). */
+  setValue<P extends Path<V>>(path: P, value: PathValue<V, P>): void;
+  setValue<K extends keyof V>(name: K & NoDot<K>, value: V[K]): void;
   /** Reactive validation errors (empty when valid). */
   errors: Accessor<FieldErrors<V>>;
   /** The field's own error, else the first error nested under it: `error("linhas")`
@@ -65,7 +115,10 @@ export interface Form<V extends Record<string, unknown>> {
    *  A submit started meanwhile is ignored (no double submit). */
   isSubmitting: Accessor<boolean>;
   /** Handlers for binding a single field to an input. */
-  field<K extends keyof V>(name: K): FieldBinding<V[K]>;
+  field<P extends Path<V>>(path: P): FieldBinding<PathValue<V, P>>;
+  field<K extends keyof V>(name: K & NoDot<K>): FieldBinding<V[K]>;
+  /** The rows of the array at `path`, with stable keys and edits that keep them. */
+  array<P extends ArrayPath<V>>(path: P): FieldArray<PathValue<V, P> extends ReadonlyArray<infer E> ? E : never>;
   /** Returns a submit handler: marks all fields touched, validates, and calls
    *  `onValid(values)` only when the form is valid. A pending async check runs at
    *  once and is awaited first. The handler's promise settles with `onValid`'s,
@@ -157,16 +210,46 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     for (const path in all) if (under(path, name) && all[path] !== undefined) return path;
     return undefined;
   };
-  const setValue = <K extends keyof V>(name: K, value: V[K]): void => {
+  // FM-01. A name that is a top-level key stays one, dots and all (as before).
+  const steps = (o: object | undefined, name: string): string[] => (o && name in o ? [name] : name.split("."));
+  const getIn = (o: unknown, name: string): unknown =>
+    steps(o as object, name).reduce<unknown>((x, k) => (x as Record<string, unknown> | undefined)?.[k], o);
+  const setIn = (o: unknown, [k, ...rest]: string[], value: unknown): unknown => {
+    const copy = (Array.isArray(o) ? [...o] : { ...(o as object) }) as Record<string, unknown>;
+    const next = (o as Record<string, unknown> | undefined)?.[k!];
+    copy[k!] = rest.length ? setIn(next ?? (/^\d+$/.test(rest[0]!) ? [] : {}), rest, value) : value;
+    return copy;
+  };
+  const setValue = (name: string, value: unknown): void => {
     batch(() => {
-      values.update((o) => ({ ...o, [name]: value }));
-      // The edit answers the server about this field, and about the whole form.
+      values.update((o) => setIn(o, steps(o, name), value) as V);
+      // The edit answers the server about this field (its rows, its parents too)
+      // and about the whole form.
       const left: Record<string, string | undefined> = {};
       const old = untrack(serverErrors);
-      for (const path in old) if (path !== FORM_ERROR && !under(path, name as string)) left[path] = old[path];
+      for (const path in old) if (path && !under(path, name) && !under(name, path)) left[path] = old[path];
       serverErrors.set(left as FieldErrors<V>);
     });
     schedule();
+  };
+  let nextKey = 0;
+  const rowKeys = new Map<string, number[]>();
+  const keysOf = (path: string, rows: unknown[]): number[] => {
+    let keys = rowKeys.get(path);
+    if (!keys || keys.length !== rows.length) rowKeys.set(path, (keys = rows.map(() => ++nextKey)));
+    return keys;
+  };
+  const rowsOf = (path: string, from = values()): unknown[] => (getIn(from, path) as unknown[] | undefined) ?? [];
+  const edit = (path: string, change: (rows: unknown[], keys: number[]) => void): void => {
+    const rows = [...rowsOf(path, untrack(values))];
+    const keys = [...keysOf(path, rows)];
+    change(rows, keys);
+    rowKeys.set(path, keys);
+    setValue(path, rows);
+  };
+  const within = (path: string, ...at: number[]): boolean => {
+    const n = rowsOf(path, untrack(values)).length;
+    return at.every((i) => i >= 0 && i < n);
   };
   const firstError = computed(() => {
     const all = errors();
@@ -177,14 +260,15 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     for (const path in all) if (path !== FORM_ERROR && all[path] !== undefined) return path;
     return all[FORM_ERROR] !== undefined ? FORM_ERROR : undefined;
   });
-  const touch = (name: keyof V): void => {
+  const touch = (name: string): void => {
     touchedMap.update((t) => (t[name as string] ? t : { ...t, [name as string]: true }));
   };
 
   return {
     values,
-    value: (name) => () => values()[name],
-    setValue,
+    // The overloads (key or path) share one implementation, typed at the boundary.
+    value: ((name: string) => () => getIn(values(), name)) as Form<V>["value"],
+    setValue: setValue as Form<V>["setValue"],
     errors,
     error: (name) => () => {
       const all = errors();
@@ -201,11 +285,37 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     isValid,
     validating,
     isSubmitting: submitting,
-    field: (name) => ({
-      value: () => values()[name],
-      onInput: (event) => setValue(name, event.target.value as V[typeof name]),
+    field: ((name: string) => ({
+      value: () => getIn(values(), name),
+      onInput: (event: { target: { value: unknown } }) => setValue(name, event.target.value),
       onBlur: () => touch(name),
-    }),
+    })) as Form<V>["field"],
+    array: ((path: string): FieldArray<unknown> => ({
+      items: () => rowsOf(path),
+      keys: () => keysOf(path, rowsOf(path)),
+      append: (item: unknown) =>
+        edit(path, (rows, keys) => {
+          rows.push(item);
+          keys.push(++nextKey);
+        }),
+      insert: (i: number, item: unknown) =>
+        edit(path, (rows, keys) => {
+          rows.splice(i, 0, item);
+          keys.splice(i, 0, ++nextKey);
+        }),
+      remove: (i: number) =>
+        within(path, i) &&
+        edit(path, (rows, keys) => {
+          rows.splice(i, 1);
+          keys.splice(i, 1);
+        }),
+      move: (from: number, to: number) =>
+        within(path, from, to) &&
+        edit(path, (rows, keys) => {
+          rows.splice(to, 0, ...rows.splice(from, 1));
+          keys.splice(to, 0, ...keys.splice(from, 1));
+        }),
+    })) as Form<V>["array"],
     handleSubmit: (onValid, onInvalid) => (event) => {
       event?.preventDefault?.();
       if (untrack(submitting)) return Promise.resolve();
