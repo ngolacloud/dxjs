@@ -9,7 +9,7 @@ import { html, list } from "@dxjs/dom";
 import { component, mount, createRouter } from "@dxjs/component";
 import { createClient, resource, createLiveSource } from "@dxjs/transport";
 import { createQueryClient, query } from "@dxjs/query";
-import { createForm } from "@dxjs/forms";
+import { createForm, problemErrors } from "@dxjs/forms";
 
 // --- core: signals are callable + have typed methods ----------------------
 const n = signal(0);
@@ -83,5 +83,14 @@ const _pending: boolean = signup.validating() || signup.isSubmitting();
 const _sent: Promise<void> = signup.handleSubmit(async (v) => void v.name)();
 void _sent;
 void _pending;
+
+// FM-03: the server's answer on the fields, and the first error to focus.
+signup.setErrors(problemErrors<{ name: string }>({ errors: [{ detail: "taken", pointer: "#/name" }] }));
+const _first: string | undefined = signup.firstError();
+void signup.handleSubmit(
+  async () => {},
+  (first) => void first?.length,
+);
+void _first;
 
 export { _peeked, _loading, _data, _valid };

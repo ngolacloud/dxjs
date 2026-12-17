@@ -85,3 +85,41 @@ html`<input @input=${f.field("name").onInput} />
   failed save is yours to catch.
 - **Disposing the owner of the form** aborts the check in flight and drops the
   pending one.
+
+## The server's answer, and the first error
+
+The server has the last word: a name taken since the check, a stock that ran
+out, an order changed by someone else. `setErrors` puts its answer on the form,
+under the same dotted paths as the client's errors.
+
+```ts
+const save = f.handleSubmit(
+  async (values) => {
+    const res = await fetch("/api/encomendas", { method: "POST", body: JSON.stringify(values) });
+    if (!res.ok) f.setErrors(problemErrors(await res.json()));
+  },
+  (first) => first && form.querySelector<HTMLElement>(`[name="${first}"]`)?.focus(),
+);
+```
+
+- **An edit clears that field's server errors**, nested ones included
+  (`linhas` clears `linhas.0.qtd`), and the form's own error. Other fields keep
+  theirs until they change. `reset` clears all.
+- **On the same path, the client's own rules win.** A server error only shows
+  where the client has nothing to say.
+- **`problemErrors(problem)`** reads an RFC 9457 problem document. Field errors
+  are an extension, not part of the RFC, so it reads the shapes of the RFCs' own
+  examples:
+  - `errors: [{ detail, pointer }]`, from RFC 9457 §3. The `pointer` is a JSON
+    Pointer, so `#/linhas/0/qtd` becomes `linhas.0.qtd`;
+  - `"invalid-params": [{ name, reason }]`, from RFC 7807 §3.
+
+  The first message per path wins. A pointer to the whole body (`#`) is the
+  form's error. With no field error at all, `detail`, else `title`, becomes the
+  form's error, so a failed save is never silent.
+- **`firstError()`** gives the path to focus. Fields come in the order of
+  `initial`, with a nested path under its field. Then come paths the form does
+  not have, then `FORM_ERROR`. `handleSubmit(onValid, onInvalid)` passes it to
+  `onInvalid` when the submit is blocked. `@dxjs/forms` does not touch the DOM,
+  so focusing the field is yours.
+
