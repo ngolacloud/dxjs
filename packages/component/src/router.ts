@@ -44,9 +44,11 @@ function safeDecode(s: string): string {
  *  loader result (undefined until it resolves, or when there is no loader);
  *  `error()` is what the loader threw or rejected with — a 403 the screen can
  *  show as "forbidden", instead of an empty `data()` (S-03). */
-export interface RouteContext {
+export interface RouteContext<P extends Record<string, string> = Record<string, string>> {
   path: string;
-  params: Record<string, string>;
+  /** Decoded params. Declare the ones a component reads with
+   *  `RouteContext<PathParams<"/users/:id">>` (RT-04). */
+  params: P;
   query: URLSearchParams;
   data: Accessor<unknown>;
   error: Accessor<unknown>;
@@ -54,6 +56,43 @@ export interface RouteContext {
    *  guard blocked, the router was disposed — so a slow loader can cancel its
    *  fetch (RT-03). A level the outlet keeps mounted keeps it live. */
   signal: AbortSignal;
+}
+
+// --- typed paths (RT-04) -----------------------------------------------------
+type SegName<S extends string> = S extends `:${infer N}` ? N : S extends "*" ? "rest" : never;
+type Names<P extends string> = P extends `${infer H}/${infer T}` ? SegName<H> | Names<T> : SegName<P>;
+/** The params of a route pattern, read segment by segment as the router reads
+ *  them: `PathParams<"/orgs/:org/files/*">` is `{ org: string; rest: string }`.
+ *  A pattern only known at run time (`string`) gives `Record<string, string>`. */
+export type PathParams<P extends string> = string extends P ? Record<string, string> : { [K in Names<P>]: string };
+type HrefArgs<P extends string> = string extends P
+  ? [params: Record<string, string>]
+  : [Names<P>] extends [never]
+    ? []
+    : [params: PathParams<P>];
+
+/** Build a URL from a route pattern: each value is encoded, so it cannot add a
+ *  path segment, a query or a fragment, and the router reads back exactly that
+ *  value. `*` takes `rest`, whose slashes are kept. A missing param throws: the
+ *  types reject it, and plain JS gets an error instead of "undefined" in the URL.
+ *
+ * ```ts
+ * router.navigate(href("/users/:id", { id: user.id }));
+ * ```
+ */
+export function href<P extends string>(pattern: P, ...[params]: HrefArgs<P>): string {
+  return pattern
+    .split("/")
+    .map((seg) => {
+      const name = seg[0] === ":" ? seg.slice(1) : seg === "*" ? "rest" : "";
+      if (!name) return seg;
+      const v = (params as Record<string, unknown> | undefined)?.[name];
+      // Missing, or a name only inherited from Object.prototype ("constructor").
+      if (v == null || typeof v === "function") throw new Error(`href: "${name}" missing for ${pattern}`);
+      // `rest` keeps its slashes; any other value is one segment.
+      return (seg === "*" ? String(v).split("/") : [String(v)]).map(encodeURIComponent).join("/");
+    })
+    .join("/");
 }
 
 /** A guard returns true (allow), false (block), or a path string (redirect) —
@@ -189,8 +228,7 @@ function ownNames(path: string): string[] {
 function joinPath(prefix: string, path: string): string {
   const a = prefix.replace(/\/+$/, "");
   const b = path.replace(/^\/+/, "");
-  if (!b) return a === "" ? "/" : a;
-  return (a === "" ? "" : a) + "/" + b;
+  return b ? a + "/" + b : a || "/";
 }
 
 /** Depth-first flatten the route tree into one entry per LEAF (a route with no
@@ -200,7 +238,7 @@ function flatten(routes: Route[], prefix: string, chain: Route[]): Flat[] {
   for (const r of routes) {
     const full = joinPath(prefix, r.path);
     const nextChain = [...chain, r];
-    if (r.children && r.children.length) {
+    if (r.children?.length) {
       out.push(...flatten(r.children, full, nextChain));
     } else {
       out.push({ chain: nextChain, pattern: full, levelNames: nextChain.map((c) => ownNames(c.path)) });
@@ -210,7 +248,6 @@ function flatten(routes: Route[], prefix: string, chain: Route[]): Flat[] {
 }
 
 function compile(pattern: string): RegExp {
-  if (pattern === "/" || pattern === "") return /^\/?$/;
   let rx = "^";
   for (const seg of pattern.split("/")) {
     if (seg === "") continue;
