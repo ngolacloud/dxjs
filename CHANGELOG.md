@@ -309,6 +309,36 @@ all `@dxjs/*` packages share one version line.
   it on (`fetch(url, { signal: ctx.signal })`). A rejection caused by that abort
   is a cancel, so it is not written to `ctx.error()`.
 
+- **The query cache forgets what nobody uses: `gcTime`** (Q-02). An entry with
+  no observer was kept forever, so a long-lived app grew its cache with every
+  key it had visited. Now, as in TanStack Query, it is removed `gcTime` after its
+  last observer left. The default is 5 minutes in a browser and `Infinity` on
+  the server; `Infinity` never removes. A delay past `setTimeout`'s limit (about
+  24 days) counts as `Infinity`, because the timer would otherwise fire at once
+  and empty the cache. When two users of a key ask different values, the
+  longest is kept. An entry warmed by `prefetch` with no observer is collected
+  the same way. In Node, the timer never keeps the process alive.
+
+- **`mutation()` in `@dxjs/query`: writes with pending, success and error, an
+  optimistic update and its rollback** (Gate zero Q-01). The lifecycle is
+  TanStack Query's: `onMutate` (apply the optimistic change, return what the
+  rollback needs) → `mutationFn` → `onSuccess` or `onError` → `onSettled`. The
+  handle gives `isPending()`, `data()`, `error()`, `reset()`, `mutateAsync()`
+  (rejects on failure) and `mutate()` (for event handlers: the failure goes to
+  `error()`, not to an unhandled rejection). A mutation is never retried. With
+  two calls in flight, `data()` is the latest call's result: an older call that
+  settles later does not overwrite it.
+
+  `client.cancel(key)` aborts the fetches of matching keys that are already on
+  the wire and drops their answers, so a refetch cannot overwrite the optimistic
+  value. Call it in `onMutate` before writing.
+
+  The session boundary of ADR 0019 holds for writes. After `client.clear()`, the
+  `signal` the mutation received is aborted. A call of the old session runs no
+  callback, so its rollback cannot write the previous user's snapshot onto the
+  new user's screen. The handle shows nothing pending, no data and no error. A
+  call whose `onMutate` was still running never sends the request.
+
 - **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
   Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
   option sent the long-lived token as the first frame, which leaves an
