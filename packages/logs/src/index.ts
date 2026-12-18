@@ -11,7 +11,16 @@ import { html, type TemplateResult } from "@dxjs/dom";
 import { virtualList } from "@dxjs/ui";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
-const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
+const RANK: Record<string, number> = {
+  trace: 0, verbose: 0, debug: 0,
+  info: 1, notice: 1,
+  warn: 2, warning: 2,
+  error: 3, err: 3,
+};
+/** A level from the wire, ranked: the usual aliases join their level; `fatal`,
+ *  `critical` and any level we do not know rank above `error`, so no filter ever
+ *  hides them (F137: they used to vanish). */
+const rankOf = (level: string): number => RANK[level] ?? 4;
 
 export interface LogLine {
   ts: number;
@@ -56,38 +65,89 @@ export function createLogViewer(options: LogViewerOptions = {}): LogViewer {
   const height = options.height ?? 480;
   const order = options.order ?? "time";
 
-  const raw = signal<LogLine[]>([]);
+  const rev = signal(0);
+  const sourceNames = signal<string[]>([]);
   const minLevel = signal<LogLevel>("debug");
   const activeSources = signal<Set<string> | null>(null);
   const query = signal("");
 
+  // F136: an append used to concat, sort and copy the whole buffer, and every read
+  // filtered it all again: 8000 lines one at a time took 1.8 s. Now the live lines
+  // are buffer[start..]; lines that fall off stay before `start` until the buffer
+  // is compacted, at most once per `maxLines` appends, so the filtered view
+  // follows appends and drops without starting over.
   let buffer: LogLine[] = [];
+  let start = 0;
+  let rebuild = false; // out-of-order insert, compaction or clear: indices moved
+  const counts = new Map<string, number>();
+  const count = (source: string, by: number): void => {
+    const n = (counts.get(source) ?? 0) + by;
+    if (n) counts.set(source, n);
+    else counts.delete(source);
+  };
 
   const append = (line: LogLine | LogLine[]): void => {
     const incoming = Array.isArray(line) ? line : [line];
     if (incoming.length === 0) return;
-    buffer = buffer.concat(incoming);
-    if (order === "time") buffer.sort((a, b) => a.ts - b.ts);
-    if (buffer.length > maxLines) buffer = buffer.slice(buffer.length - maxLines);
-    raw.set(buffer.slice());
+    const known = counts.size;
+    for (const l of incoming) {
+      count(l.source, 1);
+      const last = buffer.length > start ? buffer[buffer.length - 1]! : undefined;
+      if (order === "arrival" || !last || l.ts >= last.ts) {
+        buffer.push(l);
+        continue;
+      }
+      // After the last line with ts <= l.ts: equal stamps keep arrival order.
+      let lo = start;
+      let hi = buffer.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (buffer[mid]!.ts <= l.ts) lo = mid + 1;
+        else hi = mid;
+      }
+      buffer.splice(lo, 0, l);
+      rebuild = true;
+    }
+    for (; buffer.length - start > maxLines; start++) count(buffer[start]!.source, -1);
+    if (start > maxLines) {
+      buffer = buffer.slice(start);
+      start = 0;
+      rebuild = true;
+    }
+    if (counts.size !== known) sourceNames.set([...counts.keys()].sort());
+    rev.update((n) => n + 1);
   };
 
-  const sources = computed<string[]>(() => {
-    const seen = new Set<string>();
-    for (const l of raw()) seen.add(l.source);
-    return [...seen].sort();
-  });
-
+  let shown: LogLine[] = []; // the filtered live lines, in buffer order
+  let upTo = 0; // buffer[upTo..] has not been filtered yet
+  let dropped = 0; // buffer[dropped..start] fell off but may still be in `shown`
+  let filterKey: unknown[] = [];
   const lines = computed<LogLine[]>(() => {
-    const min = RANK[minLevel()];
+    rev();
+    const min = rankOf(minLevel());
     const active = activeSources();
     const q = query().trim().toLowerCase();
-    return raw().filter(
-      (l) =>
-        RANK[l.level] >= min &&
+    const key = [min, active, q];
+    if (rebuild || key.some((k, i) => k !== filterKey[i])) {
+      rebuild = false;
+      filterKey = key;
+      shown = [];
+      upTo = dropped = start;
+    }
+    // `shown` is in buffer order, so what fell off is at its front.
+    let gone = 0;
+    for (; dropped < start; dropped++) if (shown[gone] === buffer[dropped]) gone++;
+    shown.splice(0, gone);
+    for (; upTo < buffer.length; upTo++) {
+      const l = buffer[upTo]!;
+      if (
+        rankOf(l.level) >= min &&
         (!active || active.size === 0 || active.has(l.source)) &&
-        (!q || l.text.toLowerCase().includes(q)),
-    );
+        (!q || l.text.toLowerCase().includes(q))
+      )
+        shown.push(l);
+    }
+    return shown.slice();
   });
 
   const view = (): TemplateResult =>
@@ -106,13 +166,17 @@ export function createLogViewer(options: LogViewerOptions = {}): LogViewer {
   return {
     append,
     lines: () => lines(),
-    sources: () => sources(),
+    sources: () => sourceNames(),
     setMinLevel: (level) => minLevel.set(level),
     setSources: (active) => activeSources.set(active && active.length ? new Set(active) : null),
     setQuery: (q) => query.set(q),
     clear: () => {
       buffer = [];
-      raw.set([]);
+      start = 0;
+      rebuild = true;
+      counts.clear();
+      sourceNames.set([]);
+      rev.update((n) => n + 1);
     },
     view,
   };

@@ -1,7 +1,8 @@
 // @dxjs/openapi/schema — a minimal JSON-Schema → validator compiler. It produces a
 // function with the @dxjs/forms `Validator` shape (values → { field: message }), so
 // client-side validation mirrors the server's OpenAPI request schema. Scope: the
-// object's own properties (one level), `required`, type, `format: email`, `pattern`,
+// object's own properties (one level), `required`, type, `format: email`,
+// `format: int64|uint64` (a decimal string, exact past 2^53), `pattern`,
 // min/maxLength, minimum/maximum, `enum`, and `$ref` into components.schemas.
 
 export type JsonType = "object" | "string" | "number" | "integer" | "boolean" | "array" | "null";
@@ -133,7 +134,7 @@ function matchesType(ty: JsonType, value: unknown): boolean {
   switch (ty) {
     case "string": return typeof value === "string";
     case "number": return typeof value === "number" && Number.isFinite(value);
-    case "integer": return typeof value === "number" && Number.isInteger(value);
+    case "integer": return typeof value === "bigint" || (typeof value === "number" && Number.isInteger(value));
     case "boolean": return typeof value === "boolean";
     case "array": return Array.isArray(value);
     case "null": return value === null;
@@ -142,8 +143,19 @@ function matchesType(ty: JsonType, value: unknown): boolean {
   }
 }
 
+const INT = /^-?\d+$/;
+
 /** First validation error for one value against one schema, or null if valid. */
 function checkValue(schema: JsonSchema, value: unknown): string | null {
+  // An int64 travels as a decimal string: the only JSON form that keeps every
+  // digit (T-07, ADR 0026). It is checked as a BigInt, whose comparison with the
+  // schema's numeric bounds is exact past 2^53. A JS number past 2^53 has already
+  // lost digits, so it is refused rather than passed as valid.
+  const u64 = schema.format === "uint64";
+  if (u64 || schema.format === "int64") {
+    if (typeof value === "string" && INT.test(value) && !(u64 && value[0] === "-")) value = BigInt(value);
+    else if (typeof value === "number" && !Number.isSafeInteger(value)) return "exceeds 2^53: send it as a string";
+  }
   const types = Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : [];
   if (types.length && !types.some((t) => matchesType(t, value))) {
     return `must be ${types.join(" or ")}`;
@@ -159,7 +171,7 @@ function checkValue(schema: JsonSchema, value: unknown): string | null {
       if (re && value.length <= MAX_PATTERN_INPUT && !re.test(value)) return "has an invalid format";
     }
   }
-  if (typeof value === "number") {
+  if (typeof value === "number" || typeof value === "bigint") {
     if (schema.minimum != null && value < schema.minimum) return `must be ≥ ${schema.minimum}`;
     if (schema.maximum != null && value > schema.maximum) return `must be ≤ ${schema.maximum}`;
   }
