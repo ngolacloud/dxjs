@@ -50,3 +50,38 @@ html`<p role="alert">${() => f.formError()}</p>`;
 ```
 
 See [ADR 0023](../../docs/adr/0023-forms-error-paths-and-form-error.md).
+
+## Checks that need the server, and the submit
+
+`asyncValidate` answers what a pure function cannot, such as "is this name
+taken?". It runs only once `validate` passes, `asyncDebounce` ms after the last
+edit (300 by default) and once for the initial values.
+
+```ts
+const f = createForm({
+  initial: { name: "" },
+  validate: (v) => (v.name ? {} : { name: "obrigatório" }),
+  asyncValidate: async (v, { signal }) =>
+    (await fetch(`/api/names/${encodeURIComponent(v.name)}`, { signal })).ok ? { name: "já existe" } : {},
+});
+html`<input @input=${f.field("name").onInput} />
+     ${() => (f.validating() ? "a verificar…" : f.error("name")())}
+     <button disabled=${() => f.isSubmitting()}>Criar</button>`;
+```
+
+- **The newest values win.** An edit aborts the call in flight, through its
+  `signal`, and drops its answer. An answer about older values never shows on
+  newer ones.
+- **`validating()`** is true from the edit until the answer comes. `isValid()` is
+  false meanwhile, because validity is not known yet.
+- **A rejection is the form's error.** It is read with `formError()`, and it
+  keeps the form invalid.
+- **`handleSubmit` does not wait for the debounce.** It runs a pending check at
+  once and waits for it. If the values change while it waits, it checks the new
+  ones and submits those.
+- **No double submit.** When `onValid` returns a promise, `isSubmitting()` stays
+  true until it settles. A submit started in the meantime is ignored.
+- **The handler returns that promise.** It rejects when `onValid` rejects, so a
+  failed save is yours to catch.
+- **Disposing the owner of the form** aborts the check in flight and drops the
+  pending one.
