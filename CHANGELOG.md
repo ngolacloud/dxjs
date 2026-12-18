@@ -70,6 +70,15 @@ all `@dxjs/*` packages share one version line.
   `critical` and unknown levels rank above `error`, and the usual aliases
   (`trace`, `verbose`, `notice`, `warning`, `err`) join their level.
 
+- **`@dxjs/terminal`: a progress bar stays one line** (R-06, F118). A lone `\r`
+  was stripped, so `\rA descarregar N%` grew into one line without bound. Each
+  write also re-read the whole pending line. 16 000 such chunks made a line of
+  308 890 characters and took 5.5 s. A lone `\r` now moves the cursor to column
+  0, and what follows writes over the line, as a terminal does. The same chunks
+  leave a 20-character line, in 17 ms. **Behaviour change:** `"abc\rX"` now
+  shows `Xbc`, where it showed `abcX`. `\r\n` still ends a line, also when a
+  chunk ends between the two.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
