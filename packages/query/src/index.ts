@@ -33,6 +33,12 @@ export interface QueryOptions<T> {
   /** How long (ms) cached data is considered fresh; within it, no refetch on a
    *  new observer. Default 0 (always revalidate on mount). Use Infinity to pin. */
   staleTime?: number;
+  /** How long (ms) an entry nobody observes stays in the cache before it is
+   *  removed (Q-02). Default 5 minutes in a browser and Infinity on the server,
+   *  as in TanStack Query; Infinity never removes. A delay past setTimeout's
+   *  limit (about 24 days) counts as Infinity: the timer would fire at once.
+   *  When two users of a key ask different values, the longest is kept. */
+  gcTime?: number;
 }
 
 /** The reactive handle a `query()` returns. Call it (or `.data()`) for the value. */
@@ -62,6 +68,8 @@ interface Entry<T = unknown> {
   updatedAt: number; // ms epoch of last successful load (0 = never/stale)
   observers: number;
   staleTime: number;
+  gcTime: number;
+  gc?: ReturnType<typeof setTimeout>; // the pending removal, while nobody observes
 }
 
 export interface QueryClient {
@@ -75,12 +83,19 @@ export interface QueryClient {
   getData<T>(key: QueryKey): T | undefined;
   /** Write cached data for `key` (optimistic updates); notifies observers. */
   setData<T>(key: QueryKey, data: T): void;
+  /** Abort the in-flight fetches of matching keys (prefix match, as in
+   *  `invalidate`); their late answers are dropped and the cached data stays.
+   *  Call it in a mutation's `onMutate` before writing the optimistic value, so a
+   *  refetch already on the wire cannot overwrite it. */
+  cancel(key: QueryKey): void;
   /** End the session: call it when the identity changes (logout, another
    *  tenant). In-flight requests are aborted and their late answers dropped;
    *  every cached value is forgotten. Queries still mounted show no data
    *  (`isLoading()` again) and refetch under the new session; entries nobody
    *  observes are removed. (ADR 0019) */
   clear(): void;
+  /** @internal The current session: aborted by `clear()`. Reactive. */
+  _session(): AbortSignal;
   /** @internal */
   _query<T>(key: QueryKey, fetcher: Fetcher<T>, options?: QueryOptions<T>): Query<T>;
 }
@@ -106,8 +121,12 @@ const now = (): number => (typeof Date !== "undefined" ? Date.now() : 0);
 /** Create a query client (one cache). Pass it to {@link query}. */
 export function createQueryClient(): QueryClient {
   const cache = new Map<string, Entry>();
+  const session = signal(new AbortController());
 
-  const ensure = <T>(qkey: QueryKey, fetcher: Fetcher<T>, staleTime: number, initialData?: T): Entry<T> => {
+  const ensure = <T>(qkey: QueryKey, fetcher: Fetcher<T>, o: QueryOptions<T>): Entry<T> => {
+    const { staleTime = 0, initialData } = o;
+    // On the server there is no "later": the client is per request (Infinity).
+    const gcTime = o.gcTime ?? (typeof window === "undefined" ? Infinity : 300_000);
     const key = keyOf(qkey);
     let e = cache.get(key) as Entry<T> | undefined;
     if (!e) {
@@ -124,6 +143,7 @@ export function createQueryClient(): QueryClient {
         updatedAt: initialData !== undefined ? now() : 0,
         observers: 0,
         staleTime,
+        gcTime,
       };
       cache.set(key, e as Entry);
     } else {
@@ -132,8 +152,20 @@ export function createQueryClient(): QueryClient {
       // they cannot drift apart (ADR 0022).
       e.fetcher = fetcher;
       e.staleTime = staleTime;
+      // Two users of a key may ask different gcTimes: the longest is kept, so
+      // nobody's entry goes earlier than asked (as in TanStack Query).
+      e.gcTime = Math.max(e.gcTime, gcTime);
     }
     return e;
+  };
+
+  // Schedule the removal of an entry nobody observes. The timer removes only
+  // this entry object: after clear(), the same key may name a new one.
+  const collect = (e: Entry): void => {
+    clearTimeout(e.gc);
+    if (!(e.gcTime <= 0x7fffffff)) return;
+    e.gc = setTimeout(() => e.observers || cache.get(e.key) !== e || cache.delete(e.key), e.gcTime);
+    (e.gc as { unref?: () => void }).unref?.(); // never keep a Node process alive
   };
 
   const runFetch = <T>(e: Entry<T>): Promise<void> => {
@@ -183,7 +215,8 @@ export function createQueryClient(): QueryClient {
       await Promise.all(jobs);
     },
     async prefetch(key, fetcher, options = {}) {
-      const e = ensure(key, fetcher, options.staleTime ?? 0, options.initialData);
+      const e = ensure(key, fetcher, options);
+      collect(e as Entry);
       if (isStale(e)) await runFetch(e);
     },
     getData(key) {
@@ -201,6 +234,19 @@ export function createQueryClient(): QueryClient {
         });
       }
     },
+    cancel(key) {
+      const prefix = keyOf(key);
+      for (const e of cache.values()) {
+        const ctl = e.ctl;
+        if (ctl && matchesPrefix(e.key, prefix)) {
+          e.ctl = null; // first: the answer of this request is now ignored
+          e.promise = null;
+          untrack(() => e.isFetching.set(false));
+          ctl.abort();
+        }
+      }
+    },
+    _session: () => session().signal,
     clear() {
       const live: Entry[] = [];
       for (const [k, e] of cache) {
@@ -212,7 +258,9 @@ export function createQueryClient(): QueryClient {
         if (e.observers > 0) live.push(e);
         else cache.delete(k);
       }
+      const old = session.peek();
       untrack(() => {
+        session.set(new AbortController()); // mutations of the old session settle into nothing
         for (const e of live) {
           e.data.set(undefined);
           e.error.set(undefined);
@@ -220,13 +268,15 @@ export function createQueryClient(): QueryClient {
           e.isFetching.set(false);
         }
       });
+      old.abort();
       for (const e of live) void runFetch(e);
     },
     _query<T>(key: QueryKey, fetcher: Fetcher<T>, options: QueryOptions<T> = {}): Query<T> {
-      const e = ensure(key, fetcher, options.staleTime ?? 0, options.initialData);
+      const e = ensure(key, fetcher, options);
       e.observers++;
       onCleanup(() => {
         e.observers--;
+        collect(e as Entry);
       });
       // Trigger a (deduped) fetch if the entry is stale. SWR: any cached data is
       // already exposed via e.data while this runs in the background.
@@ -291,4 +341,121 @@ export function query<T>(
   options?: QueryOptions<T>,
 ): Query<T> {
   return client._query(key, fetcher, options);
+}
+
+/** What a mutation function receives. `signal` aborts when the client's session
+ *  ends ({@link QueryClient.clear}). */
+export interface MutationContext {
+  signal: AbortSignal;
+}
+
+/** One write to the server, with the TanStack Query lifecycle: `onMutate` runs
+ *  first (apply the optimistic change there, and return what `onError` needs to
+ *  roll it back); then `mutationFn`; then `onSuccess` or `onError`; then
+ *  `onSettled`. Callbacks that return a promise are awaited. A mutation is never
+ *  retried: repeating a write is the caller's decision (Gate zero T-04). */
+export interface MutationOptions<V, R, C = unknown> {
+  mutationFn: (vars: V, ctx: MutationContext) => Promise<R>;
+  onMutate?: (vars: V) => C | Promise<C>;
+  onSuccess?: (data: R, vars: V, context: C | undefined) => unknown;
+  onError?: (error: unknown, vars: V, context: C | undefined) => unknown;
+  onSettled?: (data: R | undefined, error: unknown, vars: V, context: C | undefined) => unknown;
+}
+
+/** The reactive handle {@link mutation} returns. */
+export interface Mutation<V, R> {
+  /** Run the mutation; the promise rejects on failure. */
+  mutateAsync(vars: V): Promise<R>;
+  /** Run the mutation from an event handler: a failure lands in `error()`, not
+   *  as an unhandled rejection. */
+  mutate(vars: V): void;
+  /** True while any call of this mutation is in flight. */
+  isPending: Accessor<boolean>;
+  /** The result of the latest call that succeeded (an older call settling later
+   *  does not overwrite it). */
+  data: Accessor<R | undefined>;
+  /** The error of the latest call, if it failed. */
+  error: Accessor<unknown>;
+  /** Forget the last result and error. */
+  reset(): void;
+}
+
+interface MutationState<R> {
+  s: AbortSignal; // the session these values belong to
+  n: number; // calls in flight
+  data?: R;
+  error?: unknown;
+}
+
+/**
+ * Declare a write. The session boundary of ADR 0019 holds for writes too: after
+ * `client.clear()`, a call of the old session runs no callback (its rollback would
+ * write the old user's snapshot onto the new user's screen), and the handle shows
+ * nothing pending, no data and no error.
+ *
+ * ```ts
+ * const add = mutation(client, {
+ *   mutationFn: (t: Todo, { signal }) => api.post("/todos", t, { signal }),
+ *   onMutate: (t) => {
+ *     client.cancel(["todos"]);
+ *     const prev = client.getData<Todo[]>(["todos"]);
+ *     client.setData(["todos"], [...(prev ?? []), t]);
+ *     return { prev };
+ *   },
+ *   onError: (_e, _t, ctx) => client.setData(["todos"], ctx?.prev),
+ *   onSettled: () => client.invalidate(["todos"]),
+ * });
+ * ```
+ */
+export function mutation<V, R, C = unknown>(client: QueryClient, o: MutationOptions<V, R, C>): Mutation<V, R> {
+  const st = signal<MutationState<R>>({ s: untrack(client._session), n: 0 });
+  // The state of another session reads as empty, reactively: clear() swaps the session signal.
+  const cur = (): MutationState<R> | undefined => {
+    const v = st();
+    return v.s === client._session() ? v : undefined;
+  };
+  const write = (s: AbortSignal, p: (v: MutationState<R>) => Partial<MutationState<R>>): void => {
+    const v = st.peek();
+    if (v.s === s) st.set({ ...v, ...p(v) });
+  };
+  let seq = 0;
+  const mutateAsync = async (vars: V): Promise<R> => {
+    const s = untrack(client._session);
+    const id = ++seq;
+    untrack(() => {
+      const v = st.peek();
+      st.set(v.s === s ? { ...v, n: v.n + 1, error: undefined } : { s, n: 1 });
+    });
+    let ctx: C | undefined;
+    try {
+      let r: R;
+      try {
+        ctx = await o.onMutate?.(vars);
+        s.throwIfAborted();
+        r = await o.mutationFn(vars, { signal: s });
+        s.throwIfAborted();
+      } catch (e) {
+        if (!s.aborted) {
+          await o.onError?.(e, vars, ctx);
+          await o.onSettled?.(undefined, e, vars, ctx);
+          if (id === seq) untrack(() => write(s, () => ({ error: e })));
+        }
+        throw e;
+      }
+      await o.onSuccess?.(r, vars, ctx);
+      await o.onSettled?.(r, undefined, vars, ctx);
+      if (id === seq) untrack(() => write(s, () => ({ data: r })));
+      return r;
+    } finally {
+      untrack(() => write(s, (v) => ({ n: v.n - 1 })));
+    }
+  };
+  return {
+    mutateAsync,
+    mutate: (vars) => void mutateAsync(vars).catch(() => {}),
+    isPending: () => (cur()?.n ?? 0) > 0,
+    data: () => cur()?.data,
+    error: () => cur()?.error,
+    reset: () => untrack(() => write(st.peek().s, () => ({ data: undefined, error: undefined }))),
+  };
 }
