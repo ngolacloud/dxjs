@@ -79,6 +79,15 @@ all `@dxjs/*` packages share one version line.
   shows `Xbc`, where it showed `abcX`. `\r\n` still ends a line, also when a
   chunk ends between the two.
 
+- **A shared layout is loaded once, not on every child navigation.** The outlet
+  keeps a level mounted while its key is unchanged, for example a team layout
+  across `members` and `settings`. The router, however, rebuilt that level on
+  every navigation. The layout's loader fetched again into a context no one
+  displayed, while the mounted layout kept the first one. The router now keeps
+  the held levels whose keys match from the root down: one context, one load.
+  Only the levels that change run their loaders. What the screen shows is
+  unchanged; the wasted fetch is gone.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
@@ -292,6 +301,13 @@ all `@dxjs/*` packages share one version line.
   `StreamController.status`. `fromWebSocket` and `fromEventSource` say when they
   open and when the browser retries. A feed can now show "reconnecting…" and
   tell a source that finished (`closed`) from one that died (`failed`).
+
+- **A route loader can cancel its fetch: `ctx.signal` (RT-03).** It aborts when the
+  level leaves the screen: the user navigated elsewhere before a slow loader came
+  back, a guard blocked the next navigation, or the router was disposed. A level
+  the outlet keeps mounted, such as a shared layout, keeps its signal live. Pass
+  it on (`fetch(url, { signal: ctx.signal })`). A rejection caused by that abort
+  is a cancel, so it is not written to `ctx.error()`.
 
 - **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
   Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
