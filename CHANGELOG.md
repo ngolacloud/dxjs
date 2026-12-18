@@ -8,6 +8,23 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **Streaming SSR keeps the context it was started in (SR-04).** All five
+  streaming entry points lost the context: `renderToStringAsync`,
+  `renderToChunks`, `renderToStream`, `renderToChunksOOO` and
+  `renderToStreamOOO`. A stream runs after the caller's `provide()` has
+  returned, so every `inject()` inside the render read the context's default.
+  Measured with two renders, tenant A and tenant B, interleaved on one server:
+  both printed `none`, even in a `<h1>` thunk evaluated before any `await`. A
+  per-request value lost this way — the tenant, its API client, the locale —
+  silently became the shared default.
+
+  Each streaming render now captures the context at the call. It runs under that
+  snapshot every piece of user code it evaluates: child and attribute thunks,
+  `load()` up to its first `await`, the content `load()` resolves to, list rows
+  and error fallbacks. Two interleaved renders keep their own values, and nothing
+  is left behind after the render. As with any async code in dxjs, read
+  `inject()` before the first `await` inside a `load()`.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
