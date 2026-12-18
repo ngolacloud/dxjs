@@ -6,7 +6,40 @@ all `@dxjs/*` packages share one version line.
 
 ## Unreleased
 
+### Added
+
+- **`@dxjs/forms`: async validation, and no double submit** (FM-02, FM-03).
+  `createForm({ asyncValidate, asyncDebounce })` runs a check that needs the
+  server ("is this name taken?") once the sync rules pass, `asyncDebounce` ms
+  (default 300) after the last edit. It gets an `AbortSignal`; an edit aborts the
+  call in flight and drops its answer, so an older answer never lands on newer
+  values. `validating()` is true from the edit until the answer, and `isValid()`
+  is false meanwhile. A rejection becomes the form's error (`formError()`).
+
+  `handleSubmit` runs a pending check at once, waits for it, and follows edits
+  made while it waits. `isSubmitting()` is true until `onValid`'s promise
+  settles; a submit started meanwhile is ignored. The handler now returns that
+  promise (it rejects when `onValid` does). With no `asyncValidate` and a
+  synchronous `onValid`, the submit still runs in the same tick.
+
 ### Fixed
+
+- **Streaming SSR keeps the context it was started in (SR-04).** All five
+  streaming entry points lost the context: `renderToStringAsync`,
+  `renderToChunks`, `renderToStream`, `renderToChunksOOO` and
+  `renderToStreamOOO`. A stream runs after the caller's `provide()` has
+  returned, so every `inject()` inside the render read the context's default.
+  Measured with two renders, tenant A and tenant B, interleaved on one server:
+  both printed `none`, even in a `<h1>` thunk evaluated before any `await`. A
+  per-request value lost this way — the tenant, its API client, the locale —
+  silently became the shared default.
+
+  Each streaming render now captures the context at the call. It runs under that
+  snapshot every piece of user code it evaluates: child and attribute thunks,
+  `load()` up to its first `await`, the content `load()` resolves to, list rows
+  and error fallbacks. Two interleaved renders keep their own values, and nothing
+  is left behind after the render. As with any async code in dxjs, read
+  `inject()` before the first `await` inside a `load()`.
 
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
@@ -200,6 +233,16 @@ all `@dxjs/*` packages share one version line.
   passing both did nothing useful until now.
 
 ### Added
+
+- **`onUnauthorized(handler)`: a 401 sends the user to sign in once (S-03,
+  ADR 0024).** This is a transport interceptor, so it works on every adapter. It
+  calls `handler` on the first `unauthorized` failure, typically to navigate to
+  the sign-in route, and then holds. While it holds, neither the other calls that
+  failed with the same expired session nor the sign-in page's own failed attempts
+  redirect again. It re-arms only when a call started after that 401 succeeds,
+  which proves a new session. A slow call from before the 401 that succeeds late
+  does not count. Every caller still receives its own failure, and 403 or network
+  errors never redirect.
 
 - **Every live primitive reports the same connection state (R-01, ADR 0025).**
   `liveSignal`, `createLiveSource` and `streamFeed` gain a `status` accessor with
