@@ -50,8 +50,9 @@ function makeResolver(doc: OpenApiDocument): Resolver {
   };
 }
 
-/** operationId, or a synthesized "<verb><PathSegments>" fallback. */
-function operationId(verb: string, path: string, op: Operation): string {
+/** operationId, or a synthesized "<verb><PathSegments>" fallback. Shared with
+ *  the codegen, so the generated names are the ones the client answers to. */
+export function operationId(verb: string, path: string, op: Operation): string {
   if (op.operationId) return op.operationId;
   const seg = path
     .replace(/[{}]/g, "")

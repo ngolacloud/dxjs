@@ -14,11 +14,17 @@
       "browser": "./dist/index.js",
       "node": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./codegen": {
+      "types": "./dist/codegen.d.ts",
+      "development": "./src/codegen.ts",
+      "default": "./dist/codegen.js"
     }
   },
   "//exports": "types -> .d.ts, published default -> dist/index.js; the 'development' condition (node --conditions=development) resolves to TS source for intra-repo dev/tests.",
   "files": [
     "dist",
+    "bin",
     "src",
     "README.md"
   ],
@@ -37,5 +43,8 @@
     "type": "git",
     "url": "https://github.com/ngolacloud/dxjs.git",
     "directory": "packages/openapi"
+  },
+  "bin": {
+    "dxcontract": "./bin/dxcontract.mjs"
   }
 }
