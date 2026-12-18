@@ -88,3 +88,30 @@ await add.mutateAsync(todo); // rejects on failure
   aborted and a call of the old session runs no callback: its rollback cannot
   write the previous user's snapshot onto the new user's screen. The handle
   shows nothing pending, no data and no error (ADR 0019).
+
+## Infinite lists: `infiniteQuery()`
+
+A list read page by page. The pages live in the cache under one key, so
+`invalidate`, `clear()` and `gcTime` apply to them like any query.
+
+```ts
+import { infiniteQuery } from "@dxjs/query";
+
+const feed = infiniteQuery(
+  client,
+  ["feed"],
+  ({ pageParam, signal }) => api.get(`/feed?cursor=${pageParam}`, { signal }),
+  { initialPageParam: "", getNextPageParam: (last) => last.nextCursor, maxPages: 10 },
+);
+
+feed.pages();              // the pages held, oldest first
+feed.hasNextPage();
+feed.fetchNextPage();      // never rejects: a failure is feed.nextPageError()
+feed.isFetchingNextPage();
+```
+
+- **A refetch reloads every page held**, in order, from the oldest one held.
+- **`maxPages`** drops the oldest pages, so a long scroll stays bounded.
+- **A late page is never glued onto a stale list.** If the list changed while
+  the next page was loading (a refetch, an optimistic `setData`, `clear()`), the
+  page is dropped. Call `fetchNextPage()` again.

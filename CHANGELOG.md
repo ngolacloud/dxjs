@@ -286,6 +286,21 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`infiniteQuery()`: a list read page by page, by cursor or offset** (Q-02).
+  `initialPageParam` loads the first page. `getNextPageParam` says what comes
+  next, or that nothing does. `fetchNextPage()` appends a page; it never
+  rejects, because a failure is `nextPageError()`. The handle also has
+  `pages()`, `hasNextPage()` and `isFetchingNextPage()`.
+
+  The pages live in the cache under one key, so `invalidate`, `clear()` and
+  `gcTime` apply to them like any query. A refetch reloads every page held, in
+  order, from the oldest one held. `maxPages` drops the oldest pages so a long
+  scroll stays bounded. A next page that arrives after the cached list changed
+  (a refetch, an optimistic `setData`, `clear()`) is dropped instead of glued
+  onto a stale list. Two calls share one request, and no next page is fetched
+  while a refetch of the key is in flight. After `clear()`, the old session's
+  request is aborted and its failure shows nowhere (ADR 0019).
+
 - **Async router guards** (RT-02, ADR 0027). A guard may return a promise of
   `true`, `false` or a path. The screen that was there stays until the guard
   answers, and `router.pending()` is true meanwhile. Guards are still asked root
