@@ -13,7 +13,7 @@
 // after stop() is a no-op (the "no write after teardown" discipline, as in
 // @dxjs/transport).
 
-import { signal, batch, untrack, onCleanup, type Accessor } from "@dxjs/core";
+import { signal, batch, untrack, onCleanup, type Accessor, type LiveStatus } from "@dxjs/core";
 import { fromAsyncIterable, type StreamSource, type StreamController } from "./sources.ts";
 import { makeScheduler, type FlushMode } from "./schedule.ts";
 
@@ -45,6 +45,10 @@ export interface StreamFeed<T> extends Accessor<T[]> {
   /** Total items dropped by backpressure OR window eviction. */
   dropped: Accessor<number>;
   paused: Accessor<boolean>;
+  /** Connection state of the source (ADR 0025): `connecting` until it is heard
+   *  from, `connected`, `reconnecting` while it says it retries, then `failed`
+   *  (it errored) or `closed` (it finished, or the feed was stopped). */
+  status: Accessor<LiveStatus>;
   pause(): void;
   resume(): void;
   clear(): void;
@@ -62,6 +66,10 @@ export function streamFeed<T, K = unknown>(o: StreamFeedOptions<T, K>): StreamFe
   const lastBatch = signal<T[]>([]);
   const dropped = signal(0);
   const paused = signal(o.paused ?? false);
+  const status = signal<LiveStatus>("connecting");
+  const set = (s: LiveStatus): void => {
+    untrack(() => status.set(s));
+  };
 
   const key = o.key;
   const order = o.order;
@@ -122,6 +130,7 @@ export function streamFeed<T, K = unknown>(o: StreamFeedOptions<T, K>): StreamFe
   // Backpressure guards the PENDING buffer BEFORE a flush. Every drop counts.
   const push = (item: T): void => {
     if (stopped) return;
+    if (status.peek() !== "connected") set("connected"); // an item proves the source is up
     if (bp && pending.length >= bp.max) {
       if (bp.policy === "drop-newest") {
         dropped.set(dropped.peek() + 1); // reject the incoming item
@@ -150,20 +159,26 @@ export function streamFeed<T, K = unknown>(o: StreamFeedOptions<T, K>): StreamFe
   const stop = (): void => {
     if (stopped) return; // idempotent
     stopped = true;
+    set("closed");
     scheduler.cancel();
     unsub();
   };
 
-  // A failed/exhausted source: fold whatever arrived, then release. The feed has no
-  // error surface by contract — a dead source simply terminates ingestion.
+  // A failed/exhausted source: fold whatever arrived, then release. A dead source
+  // terminates ingestion; `status` says which way it went (failed vs closed).
   const ctl: StreamController = {
     error(): void {
+      if (stopped) return; // the feed was stopped first: it stays `closed`
       flush();
       stop();
+      set("failed");
     },
     done(): void {
       flush();
       stop();
+    },
+    status(s): void {
+      if (!stopped) set(s);
     },
   };
 
@@ -186,6 +201,7 @@ export function streamFeed<T, K = unknown>(o: StreamFeedOptions<T, K>): StreamFe
   feed.lastBatch = () => lastBatch();
   feed.dropped = () => dropped();
   feed.paused = () => paused();
+  feed.status = () => status();
   feed.pause = pause;
   feed.resume = resume;
   feed.clear = clear;
