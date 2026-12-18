@@ -5,12 +5,16 @@
 // aborted / the poll cleared on unmount — and re-subscribes when a reactive `req`
 // changes.
 
-import { signal, effect, onCleanup, untrack, type Accessor } from "@dxjs/core";
+import { signal, effect, onCleanup, untrack, type Accessor, type LiveStatus } from "@dxjs/core";
 import type { Transport, MethodDescriptor, CallCtx } from "./port.ts";
 
 export interface LiveSignal<Res> extends Accessor<Res | undefined> {
   /** Last error, if the stream/poll failed. */
   error: Accessor<unknown>;
+  /** Connection state (ADR 0025). A stream is `connected` from its first item and
+   *  ends `closed` or `failed`; polling is `reconnecting` after a failed poll and
+   *  `connected` after a good one. `stop()` makes it `closed`. */
+  status: Accessor<LiveStatus>;
   /** Stop the subscription (also runs automatically on owner dispose). */
   stop(): void;
 }
@@ -33,13 +37,19 @@ export function liveSignal<Req, Res>(
 ): LiveSignal<Res> {
   const value = signal<Res | undefined>(opts.initial);
   const error = signal<unknown>(undefined);
+  const status = signal<LiveStatus>("connecting");
+  const set = (s: LiveStatus): void => {
+    untrack(() => status.set(s));
+  };
   const readReq = (): Req => (typeof req === "function" ? (req as () => Req)() : req);
 
   let controller: AbortController | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let gen = 0;
 
-  const stop = (): void => {
+  // Tear the current subscription down; `stop()` also reports `closed`, while a
+  // restart goes straight to `connecting` (no `closed` flash between requests).
+  const halt = (): void => {
     gen++;
     if (controller) {
       controller.abort();
@@ -51,9 +61,15 @@ export function liveSignal<Req, Res>(
     }
   };
 
+  const stop = (): void => {
+    halt();
+    set("closed");
+  };
+
   const start = (): void => {
-    stop();
-    const my = gen; // stop() just bumped gen; a later stop() invalidates this run
+    halt();
+    const my = gen; // halt() just bumped gen; a later halt() invalidates this run
+    set("connecting");
     controller = new AbortController();
     const r = readReq();
 
@@ -63,19 +79,30 @@ export function liveSignal<Req, Res>(
         try {
           for await (const v of transport.serverStream(m, r, ctx)) {
             if (my !== gen) return;
+            set("connected");
             untrack(() => value.set(v));
           }
+          if (my === gen) set("closed"); // the server ended the stream
         } catch (e) {
-          if (my === gen && !controller?.signal.aborted) untrack(() => error.set(e));
+          if (my === gen && !controller?.signal.aborted) {
+            untrack(() => error.set(e));
+            set("failed");
+          }
         }
       })();
     } else {
       const poll = async (): Promise<void> => {
         try {
           const v = await transport.unary(m, r, { ...opts.ctx });
-          if (my === gen) untrack(() => value.set(v));
+          if (my === gen) {
+            set("connected");
+            untrack(() => value.set(v));
+          }
         } catch (e) {
-          if (my === gen) untrack(() => error.set(e));
+          if (my === gen) {
+            untrack(() => error.set(e));
+            set("reconnecting"); // the next poll is the retry
+          }
         }
       };
       void poll();
@@ -93,6 +120,7 @@ export function liveSignal<Req, Res>(
 
   const acc = (() => value()) as LiveSignal<Res>;
   acc.error = () => error();
+  acc.status = () => status();
   acc.stop = stop;
   return acc;
 }
