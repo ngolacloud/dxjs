@@ -319,6 +319,7 @@ all `@dxjs/*` packages share one version line.
   longest is kept. An entry warmed by `prefetch` with no observer is collected
   the same way. In Node, the timer never keeps the process alive.
 
+
 - **`mutation()` in `@dxjs/query`: writes with pending, success and error, an
   optimistic update and its rollback** (Gate zero Q-01). The lifecycle is
   TanStack Query's: `onMutate` (apply the optimistic change, return what the
