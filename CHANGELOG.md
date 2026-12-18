@@ -8,6 +8,17 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`@dxjs/forms`: the server's errors on the fields, and the first error to
+  focus** (FM-03). `setErrors(errors)` shows a 422 or a 409 on the form, under
+  the same dotted paths as the client's errors (ADR 0023). An edit clears that
+  field's errors, nested ones included, and the form's own error; `reset` clears
+  all; on the same path the client's own rules win. `problemErrors(problem)`
+  reads an RFC 9457 body: `errors[].pointer` (a JSON Pointer, as in RFC 9457
+  §3) and `invalid-params[].name` (RFC 7807 §3); with no field error, `detail`
+  or `title` becomes the form's error. `firstError()` gives the path to focus,
+  in the order of the fields, and `handleSubmit(onValid, onInvalid)` passes it
+  when the submit is blocked.
+
 - **`@dxjs/forms`: async validation, and no double submit** (FM-02, FM-03).
   `createForm({ asyncValidate, asyncDebounce })` runs a check that needs the
   server ("is this name taken?") once the sync rules pass, `asyncDebounce` ms

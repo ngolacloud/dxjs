@@ -44,6 +44,15 @@ export interface Form<V extends Record<string, unknown>> {
   error<K extends keyof V>(name: K | `${K & string}.${string}`): Accessor<string | undefined>;
   /** The error that belongs to no field ({@link FORM_ERROR}); it keeps the form invalid. */
   formError: Accessor<string | undefined>;
+  /** The path of the error to focus: fields in the order of `initial`, a nested
+   *  path under its field, then paths the form does not have, then
+   *  {@link FORM_ERROR}. `undefined` when there is no error. */
+  firstError: Accessor<string | undefined>;
+  /** Show the server's answer (a 422, a 409) on the form; {@link problemErrors}
+   *  reads a Problem Details body. An edit clears the errors of that field, nested
+   *  ones included, and the form's error; `reset` clears all. On the same path the
+   *  client's own rules win. */
+  setErrors(errors: FieldErrors<V>): void;
   touched<K extends keyof V>(name: K): Accessor<boolean>;
   /** True once any value differs from the initial values. */
   dirty: Accessor<boolean>;
@@ -60,8 +69,12 @@ export interface Form<V extends Record<string, unknown>> {
   /** Returns a submit handler: marks all fields touched, validates, and calls
    *  `onValid(values)` only when the form is valid. A pending async check runs at
    *  once and is awaited first. The handler's promise settles with `onValid`'s,
-   *  and rejects with it: a failed save is the caller's to handle. */
-  handleSubmit(onValid: (values: V) => unknown): (event?: { preventDefault?: () => void }) => Promise<void>;
+   *  and rejects with it: a failed save is the caller's to handle. When the submit
+   *  is blocked, `onInvalid` gets {@link Form.firstError} (to focus that field). */
+  handleSubmit(
+    onValid: (values: V) => unknown,
+    onInvalid?: (first: string | undefined, errors: FieldErrors<V>) => void,
+  ): (event?: { preventDefault?: () => void }) => Promise<void>;
   /** Restore the initial values and clear touched state. */
   reset(): void;
 }
@@ -85,10 +98,11 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
   const touchedMap = signal<Record<string, boolean>>({});
 
   const asyncErrors = signal<FieldErrors<V>>({});
+  const serverErrors = signal<FieldErrors<V>>({});
   const validating = signal(false);
   const submitting = signal(false);
   const syncErrors = computed<FieldErrors<V>>(() => (options.validate ? options.validate(values()) : {}));
-  const errors = computed<FieldErrors<V>>(() => ({ ...asyncErrors(), ...syncErrors() }));
+  const errors = computed<FieldErrors<V>>(() => ({ ...serverErrors(), ...asyncErrors(), ...syncErrors() }));
   const isValid = computed(() => Object.keys(errors()).length === 0 && !validating());
   const dirty = computed(() => {
     const v = values();
@@ -138,10 +152,31 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
   onCleanup(stop);
   schedule();
 
+  const under = (path: string, name: string): boolean => path === name || path.startsWith(`${name}.`);
+  const own = (all: FieldErrors<V>, name: string): string | undefined => {
+    for (const path in all) if (under(path, name) && all[path] !== undefined) return path;
+    return undefined;
+  };
   const setValue = <K extends keyof V>(name: K, value: V[K]): void => {
-    values.update((o) => ({ ...o, [name]: value }));
+    batch(() => {
+      values.update((o) => ({ ...o, [name]: value }));
+      // The edit answers the server about this field, and about the whole form.
+      const left: Record<string, string | undefined> = {};
+      const old = untrack(serverErrors);
+      for (const path in old) if (path !== FORM_ERROR && !under(path, name as string)) left[path] = old[path];
+      serverErrors.set(left as FieldErrors<V>);
+    });
     schedule();
   };
+  const firstError = computed(() => {
+    const all = errors();
+    for (const name in initial) {
+      const path = all[name] !== undefined ? name : own(all, name);
+      if (path !== undefined) return path;
+    }
+    for (const path in all) if (path !== FORM_ERROR && all[path] !== undefined) return path;
+    return all[FORM_ERROR] !== undefined ? FORM_ERROR : undefined;
+  });
   const touch = (name: keyof V): void => {
     touchedMap.update((t) => (t[name as string] ? t : { ...t, [name as string]: true }));
   };
@@ -153,13 +188,14 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
     errors,
     error: (name) => () => {
       const all = errors();
-      const own = all[name as string];
-      if (own !== undefined) return own;
-      const prefix = `${name as string}.`;
-      for (const path in all) if (path.startsWith(prefix) && all[path] !== undefined) return all[path];
-      return undefined;
+      const mine = all[name as string];
+      if (mine !== undefined) return mine;
+      const path = own(all, name as string);
+      return path === undefined ? undefined : all[path];
     },
     formError: () => errors()[FORM_ERROR],
+    firstError,
+    setErrors: (found) => serverErrors.set(found),
     touched: (name) => () => !!touchedMap()[name as string],
     dirty,
     isValid,
@@ -170,12 +206,13 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
       onInput: (event) => setValue(name, event.target.value as V[typeof name]),
       onBlur: () => touch(name),
     }),
-    handleSubmit: (onValid) => (event) => {
+    handleSubmit: (onValid, onInvalid) => (event) => {
       event?.preventDefault?.();
       if (untrack(submitting)) return Promise.resolve();
       // Mark everything touched so all errors show after a submit attempt.
       touchedMap.set((Object.keys(initial) as string[]).reduce((t, k) => ((t[k] = true), t), {} as Record<string, boolean>));
-      const finish = (): unknown => (untrack(isValid) ? onValid(untrack(values)) : undefined);
+      const finish = (): unknown =>
+        untrack(isValid) ? onValid(untrack(values)) : onInvalid?.(untrack(firstError), untrack(errors));
       submitting.set(true);
       let out: unknown;
       let later = false;
@@ -188,6 +225,7 @@ export function createForm<V extends Record<string, unknown>>(options: FormOptio
       return later ? Promise.resolve(out).then(() => {}).finally(() => submitting.set(false)) : Promise.resolve();
     },
     reset: () => {
+      serverErrors.set({});
       values.set({ ...initial });
       touchedMap.set({});
       schedule();
@@ -224,4 +262,46 @@ export function zodValidate<V extends Record<string, unknown>>(schema: ZodLike<V
     }
     return errors as FieldErrors<V>;
   };
+}
+
+// --- Problem Details (RFC 9457) → field errors ---------------------------------
+
+/**
+ * Read the field errors out of an RFC 9457 problem document, for
+ * {@link Form.setErrors}. Field errors are an extension, not part of the RFC; this
+ * reads the shapes of the RFCs' own examples:
+ *
+ * - `errors: [{ detail, pointer }]` (RFC 9457 §3), where `pointer` is a JSON
+ *   Pointer (RFC 6901): `#/linhas/0/qtd` becomes `linhas.0.qtd`;
+ * - `"invalid-params": [{ name, reason }]` (RFC 7807 §3).
+ *
+ * The first message per path wins. A pointer to the whole body (`#`, or empty) is
+ * the form's error ({@link FORM_ERROR}). With no field error at all, `detail`,
+ * else `title`, becomes the form's error, so a failed save is never silent.
+ */
+export function problemErrors<V extends Record<string, unknown> = Record<string, unknown>>(problem: unknown): FieldErrors<V> {
+  const out: Record<string, string> = {};
+  if (typeof problem !== "object" || problem === null) return out as FieldErrors<V>;
+  const p = problem as Record<string, unknown>;
+  const put = (path: string, message: unknown): void => {
+    if (typeof message === "string" && message && out[path] === undefined) out[path] = message;
+  };
+  const list = (v: unknown): Array<Record<string, unknown>> =>
+    Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null) : [];
+  for (const e of list(p.errors)) {
+    if (typeof e.pointer !== "string") continue;
+    let ptr = e.pointer;
+    if (ptr.startsWith("#")) {
+      try {
+        ptr = decodeURIComponent(ptr.slice(1));
+      } catch {
+        continue;
+      }
+    }
+    const path = ptr.split("/").slice(1).map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~")).join(".");
+    put(path, e.detail);
+  }
+  for (const e of list(p["invalid-params"])) if (typeof e.name === "string") put(e.name, e.reason);
+  if (!Object.keys(out).length) put(FORM_ERROR, p.detail || p.title);
+  return out as FieldErrors<V>;
 }
