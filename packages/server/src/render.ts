@@ -8,7 +8,7 @@
 // Constraint (same as the client): an interpolation must be the ENTIRE attribute
 // value, and @/?/. attributes are written unquoted (`@click=${fn}`).
 
-import { untrack } from "@dxjs/core";
+import { untrack, captureContext } from "@dxjs/core";
 import { escape, isUrlAttr, sanitizeUrl, isUnsafeProp, type TemplateResult } from "@dxjs/dom";
 
 function isTemplate(v: unknown): v is TemplateResult {
@@ -78,7 +78,10 @@ function isList(v: unknown): v is {
 // coupling — the SAME markers work in the sync string path and the stream.
 
 /** An async content boundary: `fallback` shows synchronously (or in the sync
- *  render); `load()` resolves the real content during streaming. */
+ *  render); `load()` resolves the real content during streaming. A streaming
+ *  render runs `load()` — and everything it renders — under the context it was
+ *  started in (SR-04). Read `inject()` before the first `await` inside `load()`:
+ *  after that `await` no library can restore it. */
 export interface SuspenseResult {
   readonly _dxsuspense: true;
   fallback: unknown;
@@ -223,6 +226,11 @@ interface Opts {
   timeout: number;
   concurrency: number;
   signal?: AbortSignal;
+  /** The context the render was started under (SR-04). A stream resumes after
+   *  `await`s, long after the caller's `provide` returned, so every piece of user
+   *  code the renderer evaluates — thunks, `load()`, list rows, fallbacks — runs
+   *  under this snapshot, and two interleaved renders never see each other's. */
+  run: <T>(fn: () => T) => T;
 }
 
 function resolveOpts(o: StreamOptions = {}): Opts {
@@ -230,6 +238,7 @@ function resolveOpts(o: StreamOptions = {}): Opts {
     timeout: o.timeout ?? 30000,
     concurrency: o.concurrency && o.concurrency > 0 ? o.concurrency : 8,
     signal: o.signal,
+    run: captureContext(),
   };
 }
 
@@ -238,7 +247,7 @@ function resolveOpts(o: StreamOptions = {}): Opts {
  *  timer on settle, so a never-resolving `load()` leaves nothing alive in the
  *  event loop once the timeout fires. */
 function loadBounded(load: () => unknown | Promise<unknown>, o: Opts): Promise<unknown> {
-  if ((!o.timeout || o.timeout === Infinity) && !o.signal) return Promise.resolve().then(load);
+  if ((!o.timeout || o.timeout === Infinity) && !o.signal) return Promise.resolve().then(() => o.run(load));
   return new Promise<unknown>((resolve, reject) => {
     // Already aborted: reject WITHOUT invoking load() — otherwise a rejecting load()
     // would be a promise with no attached handler → unhandledRejection. (verify fix)
@@ -246,7 +255,7 @@ function loadBounded(load: () => unknown | Promise<unknown>, o: Opts): Promise<u
       reject(o.signal.reason ?? new Error("aborted"));
       return;
     }
-    const p = Promise.resolve().then(load);
+    const p = Promise.resolve().then(() => o.run(load));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const settle =
       (fn: (v: unknown) => void) =>
@@ -291,17 +300,20 @@ async function* streamChild(value: unknown, o: Opts, guarded = false): AsyncGene
       for await (const c of streamChild(value.children, o, true)) parts.push(c);
       for (const c of parts) yield c;
     } catch (err) {
-      yield* streamChild(value.fallback(err), o, guarded);
+      yield* streamChild(o.run(() => value.fallback(err)), o, guarded);
     }
     return;
   }
   if (isList(value)) {
-    const arr =
-      typeof value.items === "function" ? untrack(() => (value.items as () => unknown[])()) : value.items;
-    for (let i = 0; i < arr.length; i++) yield* streamView(value.render(arr[i], i), o, guarded);
+    const rows = o.run(() =>
+      (typeof value.items === "function" ? untrack(() => (value.items as () => unknown[])()) : value.items).map(
+        value.render,
+      ),
+    );
+    for (const row of rows) yield* streamView(row, o, guarded);
     return;
   }
-  const v = unwrap(value);
+  const v = o.run(() => unwrap(value));
   if (v == null || v === false || v === true || v === "") return;
   if (isTemplate(v)) {
     yield* streamView(v, o, guarded);
@@ -330,7 +342,7 @@ async function* streamView(view: TemplateResult, o: Opts, guarded = false): Asyn
         }
         yield* streamChild(values[i], o, guarded);
       } else {
-        out = appendAttr(out, values[i]); // attribute: edits the un-yielded buffer
+        out = o.run(() => appendAttr(out, values[i])); // attribute: edits the un-yielded buffer
       }
     }
   }
@@ -434,7 +446,7 @@ async function* oooChunks(view: TemplateResult, o: Opts): AsyncGenerator<string>
   const state: CollectState = { nextId: 0 };
   const queue: PendingBoundary[] = [];
   // 1) the shell, with a placeholder slot per boundary — flushed immediately.
-  yield renderTemplateCollecting(view, state, queue);
+  yield o.run(() => renderTemplateCollecting(view, state, queue));
 
   // 2) resolve boundaries AS COMPLETED (not in document order), streaming each —
   //    at most `o.concurrency` in flight, each bounded by `o.timeout`/signal.
@@ -464,7 +476,7 @@ async function* oooChunks(view: TemplateResult, o: Opts): AsyncGenerator<string>
     pool.delete(settled.ref);
     if (!("error" in settled)) {
       // The resolved content may itself contain nested Suspense → more pending.
-      const html = renderCollecting(settled.result, state, queue);
+      const html = o.run(() => renderCollecting(settled.result, state, queue));
       for (const b of queue.splice(0)) waiting.push(b);
       yield `<template data-dxs-content="${settled.id}">${html}</template>`;
     }
