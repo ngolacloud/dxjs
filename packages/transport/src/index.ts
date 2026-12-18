@@ -22,6 +22,8 @@ export type {
 export { restAdapter, connectAdapter, inMemoryAdapter, embeddedAdapter, sseAdapter, composeTransport } from "./adapters.ts";
 export type { HttpWire, Handler, InMemoryOptions, EmbeddedOptions, SseAdapterOptions } from "./adapters.ts";
 export { wsAdapter } from "./ws.ts";
+// ADR 0024 — a 401 sends the user to sign in once (S-03).
+export { onUnauthorized } from "./unauthorized.ts";
 export type { WsAdapterOptions } from "./ws.ts";
 
 export { liveSignal } from "./live.ts";

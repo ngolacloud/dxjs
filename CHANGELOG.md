@@ -201,6 +201,16 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`onUnauthorized(handler)`: a 401 sends the user to sign in once (S-03,
+  ADR 0024).** This is a transport interceptor, so it works on every adapter. It
+  calls `handler` on the first `unauthorized` failure, typically to navigate to
+  the sign-in route, and then holds. While it holds, neither the other calls that
+  failed with the same expired session nor the sign-in page's own failed attempts
+  redirect again. It re-arms only when a call started after that 401 succeeds,
+  which proves a new session. A slow call from before the 401 that succeeds late
+  does not count. Every caller still receives its own failure, and 403 or network
+  errors never redirect.
+
 - **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
   Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
   option sent the long-lived token as the first frame, which leaves an
