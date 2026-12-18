@@ -90,12 +90,17 @@ test("retries are bounded when asked, then failed", async (tc) => {
 });
 
 test("stop() during the backoff ends it: closed, and no further opening", async (tc) => {
+  // The backoff has full jitter: a random draw of 0–199 ms let the reopening win
+  // the race with `until` on a busy CI runner (opens 2 !== 1, PR #40). Pin the draw
+  // to the top of a 5 s backoff so stop() always lands inside it; stop() wakes the
+  // sleep at once, so the test is no slower.
+  tc.mock.method(Math, "random", () => 0.999);
   const { t: tr, opens } = scripted([
     async function* () {
       throw new Error("down");
     },
   ]);
-  const h = owned(tc, liveInvalidation(tr, events, createQueryClient(), () => [], { reconnect: { backoff: 200, maxBackoff: 200 } }));
+  const h = owned(tc, liveInvalidation(tr, events, createQueryClient(), () => [], { reconnect: { backoff: 5000, maxBackoff: 5000 } }));
   await until(() => h.status() === "reconnecting");
   h.stop();
   await wait(300);

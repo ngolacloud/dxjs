@@ -7,10 +7,16 @@
 // `closed` flag so a late async callback can never push after unsubscribe — the
 // same "no write after teardown" discipline @dxjs/transport uses.
 
-/** Terminal signals a source reports back to the feed. */
+import type { LiveStatus } from "@dxjs/core";
+
+/** Signals a source reports back to the feed: terminal error/completion, and
+ *  optionally its connection state (ADR 0025) — `connected` when it opens,
+ *  `reconnecting` while it retries. A source that never reports it is still
+ *  `connected` from its first item. */
 export interface StreamController {
   error(e: unknown): void;
   done(): void;
+  status?(s: LiveStatus): void;
 }
 
 export interface StreamSource<T> {
@@ -103,7 +109,9 @@ export function fromWebSocket<T>(url: string, o: WsSourceOptions<T> = {}): Strea
       let closed = false;
 
       ws.onopen = (): void => {
-        if (closed || o.open === undefined) return;
+        if (closed) return;
+        ctl.status?.("connected");
+        if (o.open === undefined) return;
         try {
           ws.send(JSON.stringify(o.open));
         } catch {
@@ -168,17 +176,22 @@ export function fromEventSource<T>(url: string, o: SseSourceOptions<T> = {}): St
         // readyState CONNECTING(0) while it retries. Only a CLOSED(2) connection is
         // terminal; otherwise ignore and let it reconnect — a network blip must not
         // permanently kill a feed meant to ingest THROUGH reconnects.
-        if (es.readyState !== 2 /* CLOSED */) return;
+        if (es.readyState !== 2 /* CLOSED */) return ctl.status?.("reconnecting");
         ctl.error(new Error("dxjs: EventSource error"));
+      };
+      const onOpen = (): void => {
+        if (!closed) ctl.status?.("connected");
       };
       es.addEventListener(eventName, onMessage);
       es.addEventListener("error", onError);
+      es.addEventListener("open", onOpen);
 
       return () => {
         if (closed) return;
         closed = true;
         es.removeEventListener(eventName, onMessage);
         es.removeEventListener("error", onError);
+        es.removeEventListener("open", onOpen);
         es.close();
       };
     },

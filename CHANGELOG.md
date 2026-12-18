@@ -6,7 +6,69 @@ all `@dxjs/*` packages share one version line.
 
 ## Unreleased
 
+### Added
+
+- **`@dxjs/forms`: async validation, and no double submit** (FM-02, FM-03).
+  `createForm({ asyncValidate, asyncDebounce })` runs a check that needs the
+  server ("is this name taken?") once the sync rules pass, `asyncDebounce` ms
+  (default 300) after the last edit. It gets an `AbortSignal`; an edit aborts the
+  call in flight and drops its answer, so an older answer never lands on newer
+  values. `validating()` is true from the edit until the answer, and `isValid()`
+  is false meanwhile. A rejection becomes the form's error (`formError()`).
+
+  `handleSubmit` runs a pending check at once, waits for it, and follows edits
+  made while it waits. `isSubmitting()` is true until `onValid`'s promise
+  settles; a submit started meanwhile is ignored. The handler now returns that
+  promise (it rejects when `onValid` does). With no `asyncValidate` and a
+  synchronous `onValid`, the submit still runs in the same tick.
+
 ### Fixed
+
+- **Streaming SSR keeps the context it was started in (SR-04).** All five
+  streaming entry points lost the context: `renderToStringAsync`,
+  `renderToChunks`, `renderToStream`, `renderToChunksOOO` and
+  `renderToStreamOOO`. A stream runs after the caller's `provide()` has
+  returned, so every `inject()` inside the render read the context's default.
+  Measured with two renders, tenant A and tenant B, interleaved on one server:
+  both printed `none`, even in a `<h1>` thunk evaluated before any `await`. A
+  per-request value lost this way — the tenant, its API client, the locale —
+  silently became the shared default.
+
+  Each streaming render now captures the context at the call. It runs under that
+  snapshot every piece of user code it evaluates: child and attribute thunks,
+  `load()` up to its first `await`, the content `load()` resolves to, list rows
+  and error fallbacks. Two interleaved renders keep their own values, and nothing
+  is left behind after the render. As with any async code in dxjs, read
+  `inject()` before the first `await` inside a `load()`.
+
+- **OpenAPI int64 values keep every digit (T-07, ADR 0026).**
+  `compileValidator` refused the one JSON form that keeps an int64 exact: a
+  decimal string, as protobuf's JSON mapping writes it. It accepted instead a
+  number past 2^53 whose digits were already gone (`9007199254740993` arrives as
+  `…992`).
+
+  With `format: int64` or `uint64`, a decimal integer string is now valid, and
+  `minimum`/`maximum` compare it exactly as a BigInt. A number that is not a safe
+  integer is refused: "exceeds 2^53: send it as a string". A plain `integer` is
+  unchanged.
+
+- **`nodeListener` streams the response in Node** (SR-02, F42). It awaited
+  `response.arrayBuffer()`, so an SSR stream left only when its last boundary
+  resolved: the shell could not paint early, and `@dxjs/dev` served through the
+  same path. The body now goes out chunk by chunk, with backpressure from a slow
+  client. A client that leaves cancels the body, which stops the render. A body
+  that fails after the head went out cuts the connection, so a truncated page
+  does not look complete. A `HEAD` request cancels the body without rendering it.
+
+- **`@dxjs/logs` ingests in linear time, and never hides `fatal`** (R-06, F136,
+  F137). Each `append` concatenated, sorted and copied the whole buffer, and each
+  read filtered it all again. 8000 lines, one at a time with a read after each,
+  took 1.8 s, and 4.5 s with a text filter. They now take about 45 ms. A line in
+  time order goes to the end, and a late one is placed by binary search. The
+  filtered view follows appends and drops, so each line is filtered once. A
+  level outside the four used to vanish, `fatal` included. Now `fatal`,
+  `critical` and unknown levels rank above `error`, and the usual aliases
+  (`trace`, `verbose`, `notice`, `warning`, `err`) join their level.
 
 - **`@dxjs/terminal`: a progress bar stays one line** (R-06, F118). A lone `\r`
   was stripped, so `\rA descarregar N%` grew into one line without bound. Each
@@ -209,6 +271,27 @@ all `@dxjs/*` packages share one version line.
   passing both did nothing useful until now.
 
 ### Added
+
+- **`onUnauthorized(handler)`: a 401 sends the user to sign in once (S-03,
+  ADR 0024).** This is a transport interceptor, so it works on every adapter. It
+  calls `handler` on the first `unauthorized` failure, typically to navigate to
+  the sign-in route, and then holds. While it holds, neither the other calls that
+  failed with the same expired session nor the sign-in page's own failed attempts
+  redirect again. It re-arms only when a call started after that 401 succeeds,
+  which proves a new session. A slow call from before the 401 that succeeds late
+  does not count. Every caller still receives its own failure, and 403 or network
+  errors never redirect.
+
+- **Every live primitive reports the same connection state (R-01, ADR 0025).**
+  `liveSignal`, `createLiveSource` and `streamFeed` gain a `status` accessor with
+  the `LiveStatus` that `liveInvalidation` already had: `connecting`,
+  `connected`, `reconnecting`, `failed` and `closed`. The type now lives in
+  `@dxjs/core` (type-only) and is re-exported by transport, stream and seiva.
+
+  A stream source can report its own state through the new optional
+  `StreamController.status`. `fromWebSocket` and `fromEventSource` say when they
+  open and when the browser retries. A feed can now show "reconnecting…" and
+  tell a source that finished (`closed`) from one that died (`failed`).
 
 - **`wsAdapter({ ticket })`: a WebSocket authenticated by a short-lived ticket (R-05).**
   Browsers cannot set `Authorization` on a WebSocket handshake. Until now the only
