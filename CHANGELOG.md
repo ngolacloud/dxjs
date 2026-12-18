@@ -8,6 +8,16 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`@dxjs/forms`: nested values by path, and field arrays** (FM-01).
+  `value`, `setValue` and `field` also take a dotted path (`"linhas.0.qtd"`),
+  typed by the new `Path<V>` and `PathValue<V, P>`. A wrong path or a value of
+  the wrong type is a compile error. `setValue` copies only the branch it walks,
+  and creates a missing step (an array for a numeric key). A top-level key with
+  a dot in its name stays a key. `array(path)` gives `items`, `keys`, `append`,
+  `insert`, `remove` and `move`. The keys follow each row, for `list()`, and an
+  index out of range changes nothing. Editing a path now also clears the server
+  errors of its parents.
+
 - **`@dxjs/forms`: the server's errors on the fields, and the first error to
   focus** (FM-03). `setErrors(errors)` shows a 422 or a 409 on the form, under
   the same dotted paths as the client's errors (ADR 0023). An edit clears that

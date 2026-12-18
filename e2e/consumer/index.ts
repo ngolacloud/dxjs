@@ -93,4 +93,35 @@ void signup.handleSubmit(
 );
 void _first;
 
+// FM-01: nested paths and field arrays, typed; each @ts-expect-error is a
+// negative test (tsc fails if the line stops being an error).
+interface Encomenda extends Record<string, unknown> {
+  cliente: { nome: string; nif: string };
+  linhas: Array<{ nome: string; qtd: number }>;
+}
+const enc = createForm<Encomenda>({ initial: { cliente: { nome: "", nif: "" }, linhas: [] } });
+enc.setValue("linhas.0.qtd", 3);
+enc.setValue("cliente.nif", "5417");
+enc.setValue("cliente", { nome: "Kianda", nif: "1" });
+const _qtd: number = enc.value("linhas.0.qtd")();
+const _nif: string = enc.field("cliente.nif").value();
+const linhas = enc.array("linhas");
+linhas.append({ nome: "disco", qtd: 1 });
+const _rows: Array<{ nome: string; qtd: number }> = linhas.items();
+const _keys: number[] = linhas.keys();
+// @ts-expect-error a quantity is a number
+enc.setValue("linhas.0.qtd", "três");
+// @ts-expect-error no such field in a row
+enc.setValue("linhas.0.preco", 1);
+// @ts-expect-error a row's index is a number
+enc.value("linhas.x.qtd");
+// @ts-expect-error cliente is not an array
+enc.array("cliente");
+// @ts-expect-error a row has nome and qtd
+linhas.append({ nome: "rack" });
+// The README's row pattern: a row looks its index up by its key.
+const at = (k: number): number => linhas.keys().indexOf(k);
+enc.setValue(`linhas.${at(1)}.qtd`, 2);
+void [_qtd, _nif, _rows, _keys];
+
 export { _peeked, _loading, _data, _valid };
