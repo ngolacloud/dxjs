@@ -30,32 +30,37 @@ function retryZeroFetch(): { fetch: typeof fetch; count: () => number } {
 }
 
 test("M6: a `retry:0` server cannot drive a tight reconnect loop", async () => {
-  const { fetch: fn, count } = retryZeroFetch();
-  // minRetryMs == maxRetryMs == 25 → a fixed, floored 25ms wait (no jitter spread).
-  const t = sseAdapter({ fetch: fn, reconnect: true, minRetryMs: 25, maxRetryMs: 25 });
-
+  // Measured per gap, not in a wall-clock window: every interval between two dials
+  // must hold the floored wait. A loaded machine only makes gaps longer, so it can
+  // never fail this (a 400 ms window used to: under the full suite one dial filled
+  // it). A total-time bound is no good either: the first dial carries a warm-up of
+  // ~100 ms that hides a hot loop. Measured here: floored gaps ~26 ms; without the
+  // floor ~1 ms; with retry:0 not clamped up, anywhere in 2–23 ms.
+  const DIALS = 5;
+  const FLOOR = 25;
+  const base = retryZeroFetch();
   const ac = new AbortController();
-  // Wide enough that a loaded event loop (full suite in parallel) still fits one
-  // 25ms floored wait; the upper bound below scales with the time that actually
-  // elapsed, so the window size does not weaken the hot-loop check.
-  const WINDOW = 400;
-  const started = performance.now();
-  const stop = setTimeout(() => ac.abort(), WINDOW);
+  const stamps: number[] = [];
+  const fn = (async (...args: Parameters<typeof fetch>) => {
+    stamps.push(performance.now());
+    const res = await base.fetch(...args);
+    if (base.count() >= DIALS) ac.abort();
+    return res;
+  }) as typeof fetch;
+  // minRetryMs == maxRetryMs == FLOOR → a fixed, floored wait (no jitter spread).
+  const t = sseAdapter({ fetch: fn, reconnect: true, minRetryMs: FLOOR, maxRetryMs: FLOOR });
+  const deadline = setTimeout(() => ac.abort(), 5_000); // the client never reconnecting must not hang the suite
   try {
     // The stream never yields data; the loop just reconnects until we abort.
     for await (const _ of t.serverStream(feed, {}, { signal: ac.signal })) void _;
   } finally {
-    clearTimeout(stop);
+    clearTimeout(deadline);
   }
-  const elapsed = performance.now() - started;
-
-  const dials = count();
-  // Floored at 25ms, at most one dial per 25ms elapsed (+ the initial dial and
-  // one of slack) — never a hot loop. Without the floor (sleep(0)), this count
-  // would be in the hundreds/thousands.
-  const ceiling = Math.floor(elapsed / 25) + 2;
-  assert.ok(dials >= 2, `should have reconnected at least once (got ${dials})`);
-  assert.ok(dials <= ceiling, `reconnect must stay bounded, not hot-loop (got ${dials} in ${Math.round(elapsed)}ms, ceiling ${ceiling})`);
+  assert.equal(base.count(), DIALS, `the client reconnected after retry:0 (dials: ${base.count()})`);
+  const gaps = stamps.slice(1).map((at, i) => at - stamps[i]!);
+  // 1 ms of slack for timer/clock granularity.
+  const short = gaps.filter((g) => g < FLOOR - 1);
+  assert.deepEqual(short, [], `every reconnect must wait the floor, not hot-loop (gaps: ${gaps.map((g) => g.toFixed(1)).join(", ")} ms)`);
 });
 
 test("M6: minRetryMs defaults keep a server retry:0 from meaning zero", async () => {

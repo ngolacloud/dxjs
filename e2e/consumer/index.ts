@@ -73,4 +73,15 @@ const submit = form.handleSubmit((values) => void values.name);
 void submit;
 const _valid: boolean = form.isValid();
 
+// FM-02/FM-03: an async check, and a submit whose onValid returns a promise.
+const signup = createForm<{ name: string }>({
+  initial: { name: "" },
+  asyncValidate: async (v, { signal }) => (signal.aborted || v.name === "root" ? { name: "taken" } : {}),
+  asyncDebounce: 250,
+});
+const _pending: boolean = signup.validating() || signup.isSubmitting();
+const _sent: Promise<void> = signup.handleSubmit(async (v) => void v.name)();
+void _sent;
+void _pending;
+
 export { _peeked, _loading, _data, _valid };
