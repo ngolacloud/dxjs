@@ -52,6 +52,42 @@ all `@dxjs/*` packages share one version line.
   integer is refused: "exceeds 2^53: send it as a string". A plain `integer` is
   unchanged.
 
+- **`nodeListener` streams the response in Node** (SR-02, F42). It awaited
+  `response.arrayBuffer()`, so an SSR stream left only when its last boundary
+  resolved: the shell could not paint early, and `@dxjs/dev` served through the
+  same path. The body now goes out chunk by chunk, with backpressure from a slow
+  client. A client that leaves cancels the body, which stops the render. A body
+  that fails after the head went out cuts the connection, so a truncated page
+  does not look complete. A `HEAD` request cancels the body without rendering it.
+
+- **`@dxjs/logs` ingests in linear time, and never hides `fatal`** (R-06, F136,
+  F137). Each `append` concatenated, sorted and copied the whole buffer, and each
+  read filtered it all again. 8000 lines, one at a time with a read after each,
+  took 1.8 s, and 4.5 s with a text filter. They now take about 45 ms. A line in
+  time order goes to the end, and a late one is placed by binary search. The
+  filtered view follows appends and drops, so each line is filtered once. A
+  level outside the four used to vanish, `fatal` included. Now `fatal`,
+  `critical` and unknown levels rank above `error`, and the usual aliases
+  (`trace`, `verbose`, `notice`, `warning`, `err`) join their level.
+
+- **`@dxjs/terminal`: a progress bar stays one line** (R-06, F118). A lone `\r`
+  was stripped, so `\rA descarregar N%` grew into one line without bound. Each
+  write also re-read the whole pending line. 16 000 such chunks made a line of
+  308 890 characters and took 5.5 s. A lone `\r` now moves the cursor to column
+  0, and what follows writes over the line, as a terminal does. The same chunks
+  leave a 20-character line, in 17 ms. **Behaviour change:** `"abc\rX"` now
+  shows `Xbc`, where it showed `abcX`. `\r\n` still ends a line, also when a
+  chunk ends between the two.
+
+- **A shared layout is loaded once, not on every child navigation.** The outlet
+  keeps a level mounted while its key is unchanged, for example a team layout
+  across `members` and `settings`. The router, however, rebuilt that level on
+  every navigation. The layout's loader fetched again into a context no one
+  displayed, while the mounted layout kept the first one. The router now keeps
+  the held levels whose keys match from the root down: one context, one load.
+  Only the levels that change run their loaders. What the screen shows is
+  unchanged; the wasted fetch is gone.
+
 - **`zodValidate` no longer swallows a schema-level `refine`, and a nested
   error reaches its field** (ADR 0023, F130, F131). An issue with an empty path
   was dropped: the form said it was valid and `handleSubmit` sent the data the
@@ -265,6 +301,24 @@ all `@dxjs/*` packages share one version line.
   `StreamController.status`. `fromWebSocket` and `fromEventSource` say when they
   open and when the browser retries. A feed can now show "reconnecting…" and
   tell a source that finished (`closed`) from one that died (`failed`).
+
+- **A route loader can cancel its fetch: `ctx.signal` (RT-03).** It aborts when the
+  level leaves the screen: the user navigated elsewhere before a slow loader came
+  back, a guard blocked the next navigation, or the router was disposed. A level
+  the outlet keeps mounted, such as a shared layout, keeps its signal live. Pass
+  it on (`fetch(url, { signal: ctx.signal })`). A rejection caused by that abort
+  is a cancel, so it is not written to `ctx.error()`.
+
+- **The query cache forgets what nobody uses: `gcTime`** (Q-02). An entry with
+  no observer was kept forever, so a long-lived app grew its cache with every
+  key it had visited. Now, as in TanStack Query, it is removed `gcTime` after its
+  last observer left. The default is 5 minutes in a browser and `Infinity` on
+  the server; `Infinity` never removes. A delay past `setTimeout`'s limit (about
+  24 days) counts as `Infinity`, because the timer would otherwise fire at once
+  and empty the cache. When two users of a key ask different values, the
+  longest is kept. An entry warmed by `prefetch` with no observer is collected
+  the same way. In Node, the timer never keeps the process alive.
+
 
 - **`mutation()` in `@dxjs/query`: writes with pending, success and error, an
   optimistic update and its rollback** (Gate zero Q-01). The lifecycle is

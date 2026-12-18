@@ -33,6 +33,12 @@ export interface QueryOptions<T> {
   /** How long (ms) cached data is considered fresh; within it, no refetch on a
    *  new observer. Default 0 (always revalidate on mount). Use Infinity to pin. */
   staleTime?: number;
+  /** How long (ms) an entry nobody observes stays in the cache before it is
+   *  removed (Q-02). Default 5 minutes in a browser and Infinity on the server,
+   *  as in TanStack Query; Infinity never removes. A delay past setTimeout's
+   *  limit (about 24 days) counts as Infinity: the timer would fire at once.
+   *  When two users of a key ask different values, the longest is kept. */
+  gcTime?: number;
 }
 
 /** The reactive handle a `query()` returns. Call it (or `.data()`) for the value. */
@@ -62,6 +68,8 @@ interface Entry<T = unknown> {
   updatedAt: number; // ms epoch of last successful load (0 = never/stale)
   observers: number;
   staleTime: number;
+  gcTime: number;
+  gc?: ReturnType<typeof setTimeout>; // the pending removal, while nobody observes
 }
 
 export interface QueryClient {
@@ -115,7 +123,10 @@ export function createQueryClient(): QueryClient {
   const cache = new Map<string, Entry>();
   const session = signal(new AbortController());
 
-  const ensure = <T>(qkey: QueryKey, fetcher: Fetcher<T>, staleTime: number, initialData?: T): Entry<T> => {
+  const ensure = <T>(qkey: QueryKey, fetcher: Fetcher<T>, o: QueryOptions<T>): Entry<T> => {
+    const { staleTime = 0, initialData } = o;
+    // On the server there is no "later": the client is per request (Infinity).
+    const gcTime = o.gcTime ?? (typeof window === "undefined" ? Infinity : 300_000);
     const key = keyOf(qkey);
     let e = cache.get(key) as Entry<T> | undefined;
     if (!e) {
@@ -132,6 +143,7 @@ export function createQueryClient(): QueryClient {
         updatedAt: initialData !== undefined ? now() : 0,
         observers: 0,
         staleTime,
+        gcTime,
       };
       cache.set(key, e as Entry);
     } else {
@@ -140,8 +152,20 @@ export function createQueryClient(): QueryClient {
       // they cannot drift apart (ADR 0022).
       e.fetcher = fetcher;
       e.staleTime = staleTime;
+      // Two users of a key may ask different gcTimes: the longest is kept, so
+      // nobody's entry goes earlier than asked (as in TanStack Query).
+      e.gcTime = Math.max(e.gcTime, gcTime);
     }
     return e;
+  };
+
+  // Schedule the removal of an entry nobody observes. The timer removes only
+  // this entry object: after clear(), the same key may name a new one.
+  const collect = (e: Entry): void => {
+    clearTimeout(e.gc);
+    if (!(e.gcTime <= 0x7fffffff)) return;
+    e.gc = setTimeout(() => e.observers || cache.get(e.key) !== e || cache.delete(e.key), e.gcTime);
+    (e.gc as { unref?: () => void }).unref?.(); // never keep a Node process alive
   };
 
   const runFetch = <T>(e: Entry<T>): Promise<void> => {
@@ -191,7 +215,8 @@ export function createQueryClient(): QueryClient {
       await Promise.all(jobs);
     },
     async prefetch(key, fetcher, options = {}) {
-      const e = ensure(key, fetcher, options.staleTime ?? 0, options.initialData);
+      const e = ensure(key, fetcher, options);
+      collect(e as Entry);
       if (isStale(e)) await runFetch(e);
     },
     getData(key) {
@@ -247,10 +272,11 @@ export function createQueryClient(): QueryClient {
       for (const e of live) void runFetch(e);
     },
     _query<T>(key: QueryKey, fetcher: Fetcher<T>, options: QueryOptions<T> = {}): Query<T> {
-      const e = ensure(key, fetcher, options.staleTime ?? 0, options.initialData);
+      const e = ensure(key, fetcher, options);
       e.observers++;
       onCleanup(() => {
         e.observers--;
+        collect(e as Entry);
       });
       // Trigger a (deduped) fetch if the entry is stale. SWR: any cached data is
       // already exposed via e.data while this runs in the background.
