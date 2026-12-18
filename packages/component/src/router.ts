@@ -106,7 +106,9 @@ export interface Router {
   navigate(to: string, opts?: { replace?: boolean }): void;
   /** Why the last navigation did not land where it was sent: a redirect loop
    *  between guards (stopped after 10 redirects), the rejection of an async
-   *  guard, or a lazy route whose chunk failed to load. Undefined when it did. */
+   *  guard, a lazy route whose chunk failed to load, or — with no fallback, or a
+   *  fallback that does not land either — a guard that blocked it or a path no
+   *  route matches (F14). Undefined when it landed. */
   error: Accessor<unknown>;
   /** True while a navigation waits for an async guard (RT-02). */
   pending: Accessor<boolean>;
@@ -308,9 +310,17 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     if (hops === 0) errorSig.set(undefined);
     const { pathname, search } = getLocation();
     const query = new URLSearchParams(search);
-    const fallback = (): void => {
+    const fallback = (blocked: boolean): void => {
       if (options.fallback && pathname !== options.fallback) go(options.fallback, true, hops + 1);
-      else commit([]);
+      else {
+        // Nothing mounts — but say why, so the app can show a 403/404 state instead
+        // of an empty screen (F14). Whoever already said why keeps the word: a
+        // redirect loop and a rejected guard both set their own error first.
+        commit([]);
+        if (errorSig.peek() === undefined) {
+          errorSig.set(new Error(`router: ${blocked ? "blocked" : "no route matches"} ${pathname}`));
+        }
+      }
     };
     for (const c of compiled) {
       const m = c.re.exec(pathname);
@@ -322,11 +332,11 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       const judge = (verdict: boolean | string): boolean => {
         if (verdict !== false && typeof verdict !== "string") return true;
         release();
-        if (typeof verdict !== "string") fallback();
+        if (typeof verdict !== "string") fallback(true);
         else if (hops < MAX_REDIRECTS) go(verdict, true, hops + 1);
         else {
           errorSig.set(new Error(`router: redirect loop — more than ${MAX_REDIRECTS} redirects, last at ${pathname}`));
-          fallback();
+          fallback(true);
         }
         return false;
       };
@@ -358,7 +368,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       walk(0);
       return;
     }
-    fallback();
+    fallback(false);
   };
 
   function go(to: string, replace: boolean | undefined, hops: number): void {
