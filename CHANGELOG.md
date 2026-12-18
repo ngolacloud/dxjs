@@ -286,6 +286,19 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **Async router guards** (RT-02, ADR 0027). A guard may return a promise of
+  `true`, `false` or a path. The screen that was there stays until the guard
+  answers, and `router.pending()` is true meanwhile. Guards are still asked root
+  to leaf, and the loaders still wait for the last yes (ADR 0021).
+
+  A newer navigation, or `dispose()`, wins: a verdict that arrives later changes
+  nothing, and the `ctx.signal` of the levels that never landed is aborted. A
+  guard that rejects blocks the navigation, and its rejection is
+  `router.error()`. Synchronous guards still land synchronously.
+
+  **Type change:** `Guard` returns `boolean | string | Promise<boolean | string>`.
+  Code that calls a guard itself must handle the promise.
+
 - **`onUnauthorized(handler)`: a 401 sends the user to sign in once (S-03,
   ADR 0024).** This is a transport interceptor, so it works on every adapter. It
   calls `handler` on the first `unauthorized` failure, typically to navigate to

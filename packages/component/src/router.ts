@@ -56,8 +56,12 @@ export interface RouteContext {
   signal: AbortSignal;
 }
 
-/** A guard returns true (allow), false (block), or a path string (redirect). */
-export type Guard = (ctx: RouteContext) => boolean | string;
+/** A guard returns true (allow), false (block), or a path string (redirect) —
+ *  or a promise of one (RT-02): the screen that was there stays until it answers,
+ *  `router.pending()` is true meanwhile, and a newer navigation discards the
+ *  verdict and aborts `ctx.signal`. A guard that rejects blocks the navigation;
+ *  the rejection is `router.error()`. */
+export type Guard = (ctx: RouteContext) => boolean | string | Promise<boolean | string>;
 
 export interface Route {
   path: string;
@@ -101,8 +105,11 @@ export interface Router {
   matches: Accessor<MatchLevel[]>;
   navigate(to: string, opts?: { replace?: boolean }): void;
   /** Why the last navigation did not land where it was sent: a redirect loop
-   *  between guards (stopped after 10 redirects). Undefined when it did. */
+   *  between guards (stopped after 10 redirects), or the rejection of an async
+   *  guard. Undefined when it did. */
   error: Accessor<unknown>;
+  /** True while a navigation waits for an async guard (RT-02). */
+  pending: Accessor<boolean>;
   /** Mount the matched chain into `host`; returns a disposer. */
   outlet(host: Element): () => void;
   dispose(): void;
@@ -155,25 +162,14 @@ function flatten(routes: Route[], prefix: string, chain: Route[]): Flat[] {
   return out;
 }
 
-function compile(pattern: string): { re: RegExp; names: string[] } {
-  if (pattern === "/" || pattern === "") return { re: /^\/?$/, names: [] };
-  const names: string[] = [];
+function compile(pattern: string): RegExp {
+  if (pattern === "/" || pattern === "") return /^\/?$/;
   let rx = "^";
   for (const seg of pattern.split("/")) {
     if (seg === "") continue;
-    rx += "/";
-    if (seg.startsWith(":")) {
-      names.push(seg.slice(1));
-      rx += "([^/]+)";
-    } else if (seg === "*") {
-      names.push("rest");
-      rx += "(.*)";
-    } else {
-      rx += seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
+    rx += "/" + (seg.startsWith(":") ? "([^/]+)" : seg === "*" ? "(.*)" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   }
-  rx += "/?$";
-  return { re: new RegExp(rx), names };
+  return new RegExp(rx + "/?$");
 }
 
 interface Compiled extends Flat {
@@ -189,11 +185,20 @@ function getLocation(): { pathname: string; search: string } {
 /** Create a router over the given (possibly nested) routes. Resolves eagerly. */
 export function createRouter(routes: Route[], options: RouterOptions = {}): Router {
   const compiled: Compiled[] = flatten(routes, "", []).map((f) => {
-    const { re, names } = compile(f.pattern);
-    return { ...f, re, names };
+    // The capture groups follow the pattern's segments: each level's own names, in order.
+    return { ...f, re: compile(f.pattern), names: f.levelNames.flat() };
   });
   const matchesSig = signal<MatchLevel[]>([]);
   const errorSig = signal<unknown>(undefined);
+  const pendingSig = signal(false);
+  // `drop` releases the levels of the navigation waiting for an async guard, and
+  // identifies it: a newer navigation or dispose() replaces it, so the verdict of
+  // the old one sees `drop !== release` and does nothing.
+  let drop: (() => void) | undefined;
+  const settle = (): void => {
+    drop = undefined;
+    pendingSig.set(false);
+  };
   // Each level's AbortController, kept off the public MatchLevel shape.
   const ctls = new WeakMap<MatchLevel, AbortController>();
   // Swap the chain on screen, aborting every level that leaves it (RT-03).
@@ -253,49 +258,62 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   // hops and stops a loop after MAX_REDIRECTS (S-03).
   const MAX_REDIRECTS = 10;
   const resolve = (hops = 0): void => {
+    drop?.();
+    settle();
     if (hops === 0) errorSig.set(undefined);
     const { pathname, search } = getLocation();
     const query = new URLSearchParams(search);
+    const fallback = (): void => {
+      if (options.fallback && pathname !== options.fallback) go(options.fallback, true, hops + 1);
+      else commit([]);
+    };
     for (const c of compiled) {
       const m = c.re.exec(pathname);
       if (!m) continue;
       const { levels, load } = buildLevels(c, m, pathname, query);
-      // Guards run root → leaf; the first to block/redirect wins.
-      let blocked = false;
-      for (const lvl of levels) {
-        const g = lvl.route.guard;
-        if (!g) continue;
-        const verdict = g(lvl.ctx);
-        if (verdict === false) {
-          blocked = true;
-          break;
+      // None of these levels is on screen yet: releasing them aborts their signals.
+      const release = (): void => levels.forEach((l) => ctls.get(l)?.abort());
+      // Apply one verdict; true means "go on to the next guard".
+      const judge = (verdict: boolean | string): boolean => {
+        if (verdict !== false && typeof verdict !== "string") return true;
+        release();
+        if (typeof verdict !== "string") fallback();
+        else if (hops < MAX_REDIRECTS) go(verdict, true, hops + 1);
+        else {
+          errorSig.set(new Error(`router: redirect loop — more than ${MAX_REDIRECTS} redirects, last at ${pathname}`));
+          fallback();
         }
-        if (typeof verdict === "string") {
-          if (hops >= MAX_REDIRECTS) {
-            errorSig.set(new Error(`router: redirect loop — more than ${MAX_REDIRECTS} redirects, last at ${pathname}`));
-            blocked = true;
-            break;
+        return false;
+      };
+      // Guards run root → leaf; the first to block/redirect wins. An async verdict
+      // resumes the walk where it stopped, unless a newer navigation took over.
+      const walk = (from: number): void => {
+        for (let i = from; i < levels.length; i++) {
+          const verdict = levels[i]!.route.guard?.(levels[i]!.ctx);
+          if (typeof (verdict as Promise<unknown> | undefined)?.then === "function") {
+            drop = release;
+            pendingSig.set(true);
+            (verdict as Promise<boolean | string>).then(
+              (v) => drop === release && (settle(), judge(v) && walk(i + 1)),
+              (e) => drop === release && (settle(), errorSig.set(e), judge(false)),
+            );
+            return;
           }
-          go(verdict, true, hops + 1);
-          return;
+          if (!judge(verdict as boolean | string)) return;
         }
-      }
-      if (blocked) break; // → fallback
-      // A level whose key matches the one already held, from the root down, is the
-      // level the outlet keeps mounted: keep it — same ctx, no second fetch into a
-      // ctx no one would display. Only the levels that change load.
-      const held = matchesSig.peek();
-      let kept = 0;
-      while (kept < levels.length && held[kept]?.key === levels[kept]!.key) levels[kept] = held[kept]!, kept++;
-      load(kept); // every guard said yes: only now fetch
-      commit(levels);
+        // A level whose key matches the one already held, from the root down, is
+        // the level the outlet keeps mounted: keep it — same ctx, no second fetch
+        // into a ctx no one would display. Only the levels that change load.
+        const held = matchesSig.peek();
+        let kept = 0;
+        while (kept < levels.length && held[kept]?.key === levels[kept]!.key) levels[kept] = held[kept]!, kept++;
+        load(kept); // every guard said yes: only now fetch
+        commit(levels);
+      };
+      walk(0);
       return;
     }
-    if (options.fallback && pathname !== options.fallback) {
-      go(options.fallback, true, hops + 1);
-    } else {
-      commit([]);
-    }
+    fallback();
   };
 
   function go(to: string, replace: boolean | undefined, hops: number): void {
@@ -368,9 +386,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     matches: () => matchesSig(),
     navigate,
     error: () => errorSig(),
+    pending: () => pendingSig(),
     outlet,
     dispose() {
       if (win) win.removeEventListener("popstate", onPop);
+      drop?.(); // a verdict still on its way lands nowhere
+      settle();
       commit([]);
     },
   };
