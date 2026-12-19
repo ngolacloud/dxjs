@@ -538,6 +538,13 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-tip-wrap.is-bottom .dx-tip { top: 100%; left: 50%; transform: translate(-50%, 6px); }
 .dx-tip-wrap.is-left .dx-tip { right: 100%; top: 50%; transform: translate(-6px, -50%); }
 .dx-tip-wrap.is-right .dx-tip { left: 100%; top: 50%; transform: translate(6px, -50%); }
+/* iconButton: the tip waits a moment under the pointer and shows at once on
+   keyboard focus; Escape hides it (is-dismissed) until the next hover or focus.
+   No hover tip on touch screens: a tap would leave it up. */
+.dx-icon-tip:hover .dx-tip { opacity: 1; transition-delay: .4s; }
+.dx-icon-tip:has(:focus-visible) .dx-tip { opacity: 1; transition-delay: 0s; }
+@media (hover: none) { .dx-icon-tip:hover:not(:has(:focus-visible)) .dx-tip { opacity: 0; } }
+.dx-icon-tip.is-dismissed .dx-tip, .dx-icon-tip.is-dismissed:hover .dx-tip { opacity: 0; transition-delay: 0s; }
 
 /* --- Skeleton ------------------------------------------------------------ */
 .dx-skel { display: block; background: linear-gradient(90deg, var(--dx-gray-200) 25%, var(--dx-gray-100) 37%, var(--dx-gray-200) 63%); background-size: 400% 100%; border-radius: 6px; animation: dx-shimmer 1.3s ease infinite; }

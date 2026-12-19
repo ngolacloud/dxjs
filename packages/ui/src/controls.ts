@@ -48,6 +48,71 @@ export function button(o: ButtonOptions): TemplateResult {
   >${() => (read(o.loading ?? false) ? html`<span class="dx-spinner dx-btn-spin" aria-hidden="true"></span>` : o.icon ? html`<span class="dx-btn-ico" aria-hidden="true">${() => read(o.icon!)}</span>` : "")}${() => read(o.label ?? "")}</button>`;
 }
 
+export interface IconButtonOptions {
+  /** What it does, in words: its accessible name and its tooltip. Required. */
+  label: Maybe<string>;
+  /** The icon (a template or text); hidden from screen readers. */
+  icon: TemplateResult | string;
+  onClick?: (e: MouseEvent) => void;
+  /** Default `subtle`: an icon on its own reads as a tool, not an action. */
+  variant?: ButtonVariant;
+  size?: Size;
+  disabled?: Maybe<boolean>;
+  /** For a toggle (bold, a filter): its state, said aloud. */
+  pressed?: Maybe<boolean>;
+  /** Where the tooltip shows. Default `bottom`. */
+  placement?: "top" | "bottom" | "left" | "right";
+}
+
+/** A button with only an icon, and its name as a tooltip.
+ *
+ *  - One focusable element: the button. The tooltip is its sibling, shown on
+ *    hover and on keyboard focus (CSS, after a short delay), never in the tab
+ *    order, and hidden from screen readers, which already hear the name.
+ *  - No `title`: the browser's own tooltip would show the same words twice.
+ *  - Escape hides it without moving the pointer or the focus (WCAG 1.4.13);
+ *    it comes back on the next hover or focus.
+ *  - Throws without a name: a button nobody can name is a defect, not a style. */
+export function iconButton(o: IconButtonOptions): TemplateResult {
+  const name = (): string => read(o.label ?? "").trim();
+  if (!name()) throw new Error("iconButton: a label is required (its accessible name and tooltip)");
+  const hidden = signal(false);
+  let wrap: Element | null = null;
+  // Under the pointer the focus is elsewhere, so the key goes to the
+  // document: listen there while hovered (measured in Chromium). It leaves
+  // with the pointer, or by itself once the button is gone.
+  const onKey = (e: KeyboardEvent): void => {
+    if (!wrap?.isConnected) return void document.removeEventListener("keydown", onKey);
+    // Only the tooltip: the Escape still reaches a dialog or a menu around it.
+    if (e.key === "Escape") hidden.set(true);
+  };
+  const enter = (): void => {
+    hidden.set(false);
+    document.addEventListener("keydown", onKey);
+  };
+  const leave = (): void => document.removeEventListener("keydown", onKey);
+  return html`<span class=${() => cx("dx-tip-wrap", "dx-icon-tip", `is-${o.placement ?? "bottom"}`, hidden() && "is-dismissed")}
+    ref=${(el: Element) => {
+      wrap = el;
+    }}
+    @mouseenter=${enter} @mouseleave=${leave}
+    @focusin=${() => {
+      hidden.set(false);
+    }}
+    @keydown=${(e: KeyboardEvent) => {
+      if (e.key === "Escape") hidden.set(true);
+    }}>
+    <button
+      class=${cx("dx-btn", "is-icon", (o.variant ?? "subtle") !== "default" && `is-${o.variant ?? "subtle"}`, sizeClass(o.size))}
+      type="button"
+      aria-label=${name}
+      aria-pressed=${o.pressed === undefined ? false : () => String(!!read(o.pressed!))}
+      ?disabled=${() => read(o.disabled ?? false)}
+      @click=${(e: MouseEvent) => o.onClick?.(e)}
+    ><span class="dx-btn-ico" aria-hidden="true">${o.icon}</span></button><span class="dx-tip" aria-hidden="true">${name}</span>
+  </span>`;
+}
+
 /** A horizontal group of buttons with joined borders. */
 export function buttonGroup(buttons: TemplateResult[]): TemplateResult {
   return html`<div class="dx-btn-group" role="group">${buttons}</div>`;
