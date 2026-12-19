@@ -538,6 +538,9 @@ table.dx-tbl { width: 100%; border-collapse: collapse; font-size: var(--dx-text-
 .dx-tip-wrap.is-bottom .dx-tip { top: 100%; left: 50%; transform: translate(-50%, 6px); }
 .dx-tip-wrap.is-left .dx-tip { right: 100%; top: 50%; transform: translate(-6px, -50%); }
 .dx-tip-wrap.is-right .dx-tip { left: 100%; top: 50%; transform: translate(6px, -50%); }
+/* iconButton: the tip is fixed to the window, placed by script from the
+   button (tipPosition), so no container's overflow cuts it. */
+.dx-tip-wrap.dx-icon-tip .dx-tip { position: fixed; top: 0; left: 0; transform: none; }
 /* iconButton: the tip waits a moment under the pointer and shows at once on
    keyboard focus; Escape hides it (is-dismissed) until the next hover or focus.
    No hover tip on touch screens: a tap would leave it up. */

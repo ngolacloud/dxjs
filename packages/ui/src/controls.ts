@@ -60,8 +60,46 @@ export interface IconButtonOptions {
   disabled?: Maybe<boolean>;
   /** For a toggle (bold, a filter): its state, said aloud. */
   pressed?: Maybe<boolean>;
-  /** Where the tooltip shows. Default `bottom`. */
+  /** Where the tooltip goes, if it fits there (else the other side). Default `bottom`. */
   placement?: "top" | "bottom" | "left" | "right";
+}
+
+/** A box on screen, in CSS pixels (a DOMRect's fields). */
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Where a tip of `size` goes beside `anchor`, in a viewport of `vw`×`vh`:
+ *  on the `side` asked for, on the other one when it does not fit there and
+ *  does there, and never past the viewport's edges (a margin of 4). */
+export function tipPosition(anchor: Box, size: { width: number; height: number }, vw: number, vh: number, side: "top" | "bottom" | "left" | "right" = "bottom"): { left: number; top: number } {
+  const gap = 6;
+  const m = 4;
+  const { width: tw, height: th } = size;
+  let left: number;
+  let top: number;
+  if (side === "top" || side === "bottom") {
+    const below = anchor.top + anchor.height + gap;
+    const above = anchor.top - gap - th;
+    const fitsBelow = below + th <= vh - m;
+    const fitsAbove = above >= m;
+    top = side === "bottom" ? (!fitsBelow && fitsAbove ? above : below) : !fitsAbove && fitsBelow ? below : above;
+    left = anchor.left + anchor.width / 2 - tw / 2;
+  } else {
+    const after = anchor.left + anchor.width + gap;
+    const before = anchor.left - gap - tw;
+    const fitsAfter = after + tw <= vw - m;
+    const fitsBefore = before >= m;
+    left = side === "right" ? (!fitsAfter && fitsBefore ? before : after) : !fitsBefore && fitsAfter ? after : before;
+    top = anchor.top + anchor.height / 2 - th / 2;
+  }
+  return {
+    left: Math.round(Math.max(m, Math.min(left, vw - tw - m))),
+    top: Math.round(Math.max(m, Math.min(top, vh - th - m))),
+  };
 }
 
 /** A button with only an icon, and its name as a tooltip.
@@ -69,6 +107,9 @@ export interface IconButtonOptions {
  *  - One focusable element: the button. The tooltip is its sibling, shown on
  *    hover and on keyboard focus (CSS, after a short delay), never in the tab
  *    order, and hidden from screen readers, which already hear the name.
+ *  - The tip is `position: fixed`, placed from the button when it shows (and
+ *    while the page scrolls or resizes): no container's overflow cuts it, and
+ *    it turns to the other side at an edge of the window ({@link tipPosition}).
  *  - No `title`: the browser's own tooltip would show the same words twice.
  *  - Escape hides it without moving the pointer or the focus (WCAG 1.4.13);
  *    it comes back on the next hover or focus.
@@ -78,26 +119,63 @@ export function iconButton(o: IconButtonOptions): TemplateResult {
   if (!name()) throw new Error("iconButton: a label is required (its accessible name and tooltip)");
   const hidden = signal(false);
   let wrap: Element | null = null;
-  // Under the pointer the focus is elsewhere, so the key goes to the
-  // document: listen there while hovered (measured in Chromium). It leaves
-  // with the pointer, or by itself once the button is gone.
+  let hovered = false;
+  let focused = false;
+  const place = (): void => {
+    const btn = wrap?.querySelector("button");
+    const tip = wrap?.querySelector<HTMLElement>(".dx-tip");
+    if (!btn || !tip) return;
+    const at = tipPosition(btn.getBoundingClientRect(), { width: tip.offsetWidth, height: tip.offsetHeight }, window.innerWidth, window.innerHeight, o.placement ?? "bottom");
+    tip.style.left = `${at.left}px`;
+    tip.style.top = `${at.top}px`;
+  };
+  // While it may show: Escape from anywhere (under the pointer the focus is
+  // elsewhere, so the key goes to the document; measured in Chromium), and
+  // the page moving under it. Let go when neither hovered nor focused, or by
+  // itself once the button is gone.
   const onKey = (e: KeyboardEvent): void => {
-    if (!wrap?.isConnected) return void document.removeEventListener("keydown", onKey);
+    if (!wrap?.isConnected) return release();
     // Only the tooltip: the Escape still reaches a dialog or a menu around it.
     if (e.key === "Escape") hidden.set(true);
   };
-  const enter = (): void => {
-    hidden.set(false);
-    document.addEventListener("keydown", onKey);
+  const onMove = (): void => {
+    if (!wrap?.isConnected) return release();
+    place();
   };
-  const leave = (): void => document.removeEventListener("keydown", onKey);
+  const listen = (): void => {
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+  };
+  function release(): void {
+    document.removeEventListener("keydown", onKey);
+    window.removeEventListener("scroll", onMove, true);
+    window.removeEventListener("resize", onMove);
+  }
+  const open = (): void => {
+    hidden.set(false);
+    place();
+    listen();
+  };
   return html`<span class=${() => cx("dx-tip-wrap", "dx-icon-tip", `is-${o.placement ?? "bottom"}`, hidden() && "is-dismissed")}
     ref=${(el: Element) => {
       wrap = el;
     }}
-    @mouseenter=${enter} @mouseleave=${leave}
+    @mouseenter=${() => {
+      hovered = true;
+      open();
+    }}
+    @mouseleave=${() => {
+      hovered = false;
+      if (!focused) release();
+    }}
     @focusin=${() => {
-      hidden.set(false);
+      focused = true;
+      open();
+    }}
+    @focusout=${() => {
+      focused = false;
+      if (!hovered) release();
     }}
     @keydown=${(e: KeyboardEvent) => {
       if (e.key === "Escape") hidden.set(true);
