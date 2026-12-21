@@ -1,0 +1,13 @@
+
+> dxjs-monorepo@0.0.0 test:hmr
+> node --conditions=development --test e2e/hmr/hmr.test.mjs
+
+✔ dxjs HMR preserves signal state across an edit, under a strict CSP (574.578909ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1149.56644

@@ -1,0 +1,15 @@
+✔ dxjs canvas: drag a pipeline node in Chrome under strict CSP (1380.475423ms)
+✔ dxjs charts: Chart.js renders bar/line/doughnut in Chrome under strict CSP (1363.528494ms)
+✔ dxjs runs under a strict CSP in Chrome (no eval, no inline, XSS-safe) (1422.925719ms)
+✔ dxjs/ui dashboard renders & the table works under strict CSP (1578.075086ms)
+✔ dxjs liveSignal: multiplexed SSE updates per component under strict CSP (1219.023388ms)
+✔ appShell's full-width header lays out under strict CSP (1964.224731ms)
+✔ dxjs works vanilla (no build) in Chrome under strict CSP (1227.185677ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2830.335809

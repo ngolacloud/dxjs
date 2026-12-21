@@ -106,7 +106,9 @@ function toWebRequest(message: IncomingMessage, body: Uint8Array): Request {
 /**
  * Adapt a Web-fetch handler to a Node `http.createServer` request listener:
  * it assembles a Web `Request` from the IncomingMessage and streams the
- * resulting `Response` back to the ServerResponse.
+ * resulting `Response` back to the ServerResponse, chunk by chunk and with
+ * backpressure. A client that leaves cancels the body; a body that fails after
+ * the head went out cuts the connection, so a truncated page never looks whole.
  */
 export function nodeListener(
   handler: FetchHandler,
@@ -135,11 +137,36 @@ export function nodeListener(
         .then(async (response) => {
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
-          const buffer = Buffer.from(await response.arrayBuffer());
-          res.end(buffer);
+          // setHeader REPLACES, and Headers yields each Set-Cookie on its own, so
+          // the loop above keeps only the last cookie (F44). Write them again as
+          // one list, which node sends as separate header lines.
+          const cookies = response.headers.getSetCookie();
+          if (cookies.length) res.setHeader("set-cookie", cookies);
+          // Stream the body as it comes (F42): awaiting it whole held an SSR shell
+          // until its last boundary resolved.
+          const body = response.body;
+          if (!body || req.method === "HEAD") {
+            await body?.cancel();
+            res.end();
+            return;
+          }
+          const reader = body.getReader();
+          // The client went away: stop the render rather than write into nothing.
+          res.on("close", () => void reader.cancel().catch(() => {}));
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            // Backpressure: a slow client must not make us read the body ahead. If
+            // it leaves instead, "close" cancels the body and this wait is dropped
+            // with the response.
+            if (!res.write(value)) await new Promise((go) => res.once("drain", go));
+          }
+          res.end();
         })
         .catch(() => {
-          if (!res.headersSent) res.statusCode = 500;
+          // Once the head is out, a clean end would make a cut page look whole.
+          if (res.headersSent) return void res.destroy();
+          res.statusCode = 500;
           res.end();
         });
     });

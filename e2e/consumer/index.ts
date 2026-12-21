@@ -9,7 +9,7 @@ import { html, list } from "@dxjs/dom";
 import { component, mount, createRouter } from "@dxjs/component";
 import { createClient, resource, createLiveSource } from "@dxjs/transport";
 import { createQueryClient, query } from "@dxjs/query";
-import { createForm } from "@dxjs/forms";
+import { createForm, problemErrors } from "@dxjs/forms";
 
 // --- core: signals are callable + have typed methods ----------------------
 const n = signal(0);
@@ -72,5 +72,56 @@ const form = createForm<{ name: string; email: string }>({
 const submit = form.handleSubmit((values) => void values.name);
 void submit;
 const _valid: boolean = form.isValid();
+
+// FM-02/FM-03: an async check, and a submit whose onValid returns a promise.
+const signup = createForm<{ name: string }>({
+  initial: { name: "" },
+  asyncValidate: async (v, { signal }) => (signal.aborted || v.name === "root" ? { name: "taken" } : {}),
+  asyncDebounce: 250,
+});
+const _pending: boolean = signup.validating() || signup.isSubmitting();
+const _sent: Promise<void> = signup.handleSubmit(async (v) => void v.name)();
+void _sent;
+void _pending;
+
+// FM-03: the server's answer on the fields, and the first error to focus.
+signup.setErrors(problemErrors<{ name: string }>({ errors: [{ detail: "taken", pointer: "#/name" }] }));
+const _first: string | undefined = signup.firstError();
+void signup.handleSubmit(
+  async () => {},
+  (first) => void first?.length,
+);
+void _first;
+
+// FM-01: nested paths and field arrays, typed; each @ts-expect-error is a
+// negative test (tsc fails if the line stops being an error).
+interface Encomenda extends Record<string, unknown> {
+  cliente: { nome: string; nif: string };
+  linhas: Array<{ nome: string; qtd: number }>;
+}
+const enc = createForm<Encomenda>({ initial: { cliente: { nome: "", nif: "" }, linhas: [] } });
+enc.setValue("linhas.0.qtd", 3);
+enc.setValue("cliente.nif", "5417");
+enc.setValue("cliente", { nome: "Kianda", nif: "1" });
+const _qtd: number = enc.value("linhas.0.qtd")();
+const _nif: string = enc.field("cliente.nif").value();
+const linhas = enc.array("linhas");
+linhas.append({ nome: "disco", qtd: 1 });
+const _rows: Array<{ nome: string; qtd: number }> = linhas.items();
+const _keys: number[] = linhas.keys();
+// @ts-expect-error a quantity is a number
+enc.setValue("linhas.0.qtd", "três");
+// @ts-expect-error no such field in a row
+enc.setValue("linhas.0.preco", 1);
+// @ts-expect-error a row's index is a number
+enc.value("linhas.x.qtd");
+// @ts-expect-error cliente is not an array
+enc.array("cliente");
+// @ts-expect-error a row has nome and qtd
+linhas.append({ nome: "rack" });
+// The README's row pattern: a row looks its index up by its key.
+const at = (k: number): number => linhas.keys().indexOf(k);
+enc.setValue(`linhas.${at(1)}.qtd`, 2);
+void [_qtd, _nif, _rows, _keys];
 
 export { _peeked, _loading, _data, _valid };

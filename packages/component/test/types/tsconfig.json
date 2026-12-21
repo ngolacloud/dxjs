@@ -1,0 +1,15 @@
+{
+  "//": "Type gate for the router's typed paths (RT-04): ok.ts must type-check; every @ts-expect-error line in invalid.ts must stay an error. `paths` resolves @dxjs/* to their TS sources (no dist build). noEmit.",
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [],
+    "baseUrl": "../../../..",
+    "paths": {
+      "@dxjs/core": ["packages/core/src/index.ts"],
+      "@dxjs/dom": ["packages/dom/src/index.ts"],
+      "@dxjs/component": ["packages/component/src/index.ts"]
+    }
+  },
+  "include": ["ok.ts", "invalid.ts"]
+}

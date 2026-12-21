@@ -23,6 +23,7 @@ import {
   createContext,
   provide,
   inject,
+  captureContext,
   type Accessor,
 } from "@dxjs/core";
 import { html, type TemplateResult } from "@dxjs/dom";
@@ -40,16 +41,66 @@ function safeDecode(s: string): string {
 }
 
 /** Per-level context passed to a route's component. `data()` is this level's
- *  loader result (undefined until it resolves, or when there is no loader). */
-export interface RouteContext {
+ *  loader result (undefined until it resolves, or when there is no loader);
+ *  `error()` is what the loader threw or rejected with — a 403 the screen can
+ *  show as "forbidden", instead of an empty `data()` (S-03). */
+export interface RouteContext<P extends Record<string, string> = Record<string, string>> {
   path: string;
-  params: Record<string, string>;
+  /** Decoded params. Declare the ones a component reads with
+   *  `RouteContext<PathParams<"/users/:id">>` (RT-04). */
+  params: P;
   query: URLSearchParams;
   data: Accessor<unknown>;
+  error: Accessor<unknown>;
+  /** Aborted when this level leaves the screen — the user navigated elsewhere, a
+   *  guard blocked, the router was disposed — so a slow loader can cancel its
+   *  fetch (RT-03). A level the outlet keeps mounted keeps it live. */
+  signal: AbortSignal;
 }
 
-/** A guard returns true (allow), false (block), or a path string (redirect). */
-export type Guard = (ctx: RouteContext) => boolean | string;
+// --- typed paths (RT-04) -----------------------------------------------------
+type SegName<S extends string> = S extends `:${infer N}` ? N : S extends "*" ? "rest" : never;
+type Names<P extends string> = P extends `${infer H}/${infer T}` ? SegName<H> | Names<T> : SegName<P>;
+/** The params of a route pattern, read segment by segment as the router reads
+ *  them: `PathParams<"/orgs/:org/files/*">` is `{ org: string; rest: string }`.
+ *  A pattern only known at run time (`string`) gives `Record<string, string>`. */
+export type PathParams<P extends string> = string extends P ? Record<string, string> : { [K in Names<P>]: string };
+type HrefArgs<P extends string> = string extends P
+  ? [params: Record<string, string>]
+  : [Names<P>] extends [never]
+    ? []
+    : [params: PathParams<P>];
+
+/** Build a URL from a route pattern: each value is encoded, so it cannot add a
+ *  path segment, a query or a fragment, and the router reads back exactly that
+ *  value. `*` takes `rest`, whose slashes are kept. A missing param throws: the
+ *  types reject it, and plain JS gets an error instead of "undefined" in the URL.
+ *
+ * ```ts
+ * router.navigate(href("/users/:id", { id: user.id }));
+ * ```
+ */
+export function href<P extends string>(pattern: P, ...[params]: HrefArgs<P>): string {
+  return pattern
+    .split("/")
+    .map((seg) => {
+      const name = seg[0] === ":" ? seg.slice(1) : seg === "*" ? "rest" : "";
+      if (!name) return seg;
+      const v = (params as Record<string, unknown> | undefined)?.[name];
+      // Missing, or a name only inherited from Object.prototype ("constructor").
+      if (v == null || typeof v === "function") throw new Error(`href: "${name}" missing for ${pattern}`);
+      // `rest` keeps its slashes; any other value is one segment.
+      return (seg === "*" ? String(v).split("/") : [String(v)]).map(encodeURIComponent).join("/");
+    })
+    .join("/");
+}
+
+/** A guard returns true (allow), false (block), or a path string (redirect) —
+ *  or a promise of one (RT-02): the screen that was there stays until it answers,
+ *  `router.pending()` is true meanwhile, and a newer navigation discards the
+ *  verdict and aborts `ctx.signal`. A guard that rejects blocks the navigation;
+ *  the rejection is `router.error()`. */
+export type Guard = (ctx: RouteContext) => boolean | string | Promise<boolean | string>;
 
 export interface Route {
   path: string;
@@ -57,7 +108,10 @@ export interface Route {
   component?: Component<RouteContext>;
   /** …or a lazy one for code-splitting. */
   load?: () => Promise<{ default: Component<RouteContext> }>;
-  /** Run on activation; its result is exposed as `ctx.data()` (reactive). */
+  /** Runs once every guard of the matched chain has let the navigation through
+   *  (never for a blocked or redirected route — ADR 0021); its result is exposed
+   *  as `ctx.data()` and its failure as `ctx.error()` (reactive). Loaders of the
+   *  chain start together. A guard therefore cannot read `ctx.data()`. */
   loader?: (ctx: RouteContext) => unknown | Promise<unknown>;
   guard?: Guard;
   /** Child routes, mounted into this route's `Outlet()` (makes it a layout). */
@@ -89,6 +143,14 @@ export interface Router {
   /** Reactive full matched chain (root → leaf). */
   matches: Accessor<MatchLevel[]>;
   navigate(to: string, opts?: { replace?: boolean }): void;
+  /** Why the last navigation did not land where it was sent: a redirect loop
+   *  between guards (stopped after 10 redirects), the rejection of an async
+   *  guard, a lazy route whose chunk failed to load, or — with no fallback, or a
+   *  fallback that does not land either — a guard that blocked it or a path no
+   *  route matches (F14). Undefined when it landed. */
+  error: Accessor<unknown>;
+  /** True while a navigation waits for an async guard (RT-02). */
+  pending: Accessor<boolean>;
   /** Mount the matched chain into `host`; returns a disposer. */
   outlet(host: Element): () => void;
   dispose(): void;
@@ -98,8 +160,53 @@ export interface Router {
 interface RouterCtxValue {
   matches: Accessor<MatchLevel[]>;
   depth: number;
+  /** Report why a level could not be shown (a lazy chunk that failed). */
+  fail: (e: unknown) => void;
 }
 const RouterContext = createContext<RouterCtxValue | null>(null);
+
+// Reactively mount chain level `rc.depth` into `host`, keyed so an unchanged level
+// is NOT remounted (shared-layout preservation). The router's outlet uses it at
+// depth 0, a layout's Outlet() at its own depth. Must run inside an owner.
+function mountAt(host: Element, rc: RouterCtxValue): void {
+  let disposeCur: (() => void) | null = null;
+  let curKey: string | null | undefined = undefined;
+  let gen = 0;
+  const stop = effect(() => {
+    const lvl = rc.matches()[rc.depth];
+    const key = lvl ? lvl.key : null;
+    if (key === curKey) return; // same identity → keep this level mounted
+    curKey = key;
+    const token = ++gen;
+    if (disposeCur) {
+      disposeCur();
+      disposeCur = null;
+    }
+    if (!lvl) return;
+    const childCtx: RouterCtxValue = { ...rc, depth: rc.depth + 1 };
+    const place = (comp: Component<RouteContext>): void => {
+      if (token !== gen) return;
+      disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
+    };
+    if (lvl.route.component) place(lvl.route.component);
+    else if (lvl.route.load) {
+      // The import settles outside the graph: resume under this effect's
+      // context, so the route sees what the app provided around the outlet.
+      const resume = captureContext();
+      // A chunk that fails to load (gone after a deploy, network down) is the
+      // router's error, so the app can say why the screen is empty (RT-05) —
+      // unless the user already moved on.
+      lvl.route.load().then(
+        (mod) => resume(() => place(mod.default)),
+        (e) => token === gen && rc.fail(e),
+      );
+    }
+  });
+  onCleanup(() => {
+    stop();
+    if (disposeCur) disposeCur();
+  });
+}
 
 // --- pattern compilation + tree flattening --------------------------------
 interface Flat {
@@ -121,8 +228,7 @@ function ownNames(path: string): string[] {
 function joinPath(prefix: string, path: string): string {
   const a = prefix.replace(/\/+$/, "");
   const b = path.replace(/^\/+/, "");
-  if (!b) return a === "" ? "/" : a;
-  return (a === "" ? "" : a) + "/" + b;
+  return b ? a + "/" + b : a || "/";
 }
 
 /** Depth-first flatten the route tree into one entry per LEAF (a route with no
@@ -132,7 +238,7 @@ function flatten(routes: Route[], prefix: string, chain: Route[]): Flat[] {
   for (const r of routes) {
     const full = joinPath(prefix, r.path);
     const nextChain = [...chain, r];
-    if (r.children && r.children.length) {
+    if (r.children?.length) {
       out.push(...flatten(r.children, full, nextChain));
     } else {
       out.push({ chain: nextChain, pattern: full, levelNames: nextChain.map((c) => ownNames(c.path)) });
@@ -141,25 +247,13 @@ function flatten(routes: Route[], prefix: string, chain: Route[]): Flat[] {
   return out;
 }
 
-function compile(pattern: string): { re: RegExp; names: string[] } {
-  if (pattern === "/" || pattern === "") return { re: /^\/?$/, names: [] };
-  const names: string[] = [];
+function compile(pattern: string): RegExp {
   let rx = "^";
   for (const seg of pattern.split("/")) {
     if (seg === "") continue;
-    rx += "/";
-    if (seg.startsWith(":")) {
-      names.push(seg.slice(1));
-      rx += "([^/]+)";
-    } else if (seg === "*") {
-      names.push("rest");
-      rx += "(.*)";
-    } else {
-      rx += seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
+    rx += "/" + (seg.startsWith(":") ? "([^/]+)" : seg === "*" ? "(.*)" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   }
-  rx += "/?$";
-  return { re: new RegExp(rx), names };
+  return new RegExp(rx + "/?$");
 }
 
 interface Compiled extends Flat {
@@ -175,71 +269,152 @@ function getLocation(): { pathname: string; search: string } {
 /** Create a router over the given (possibly nested) routes. Resolves eagerly. */
 export function createRouter(routes: Route[], options: RouterOptions = {}): Router {
   const compiled: Compiled[] = flatten(routes, "", []).map((f) => {
-    const { re, names } = compile(f.pattern);
-    return { ...f, re, names };
+    // The capture groups follow the pattern's segments: each level's own names, in order.
+    return { ...f, re: compile(f.pattern), names: f.levelNames.flat() };
   });
   const matchesSig = signal<MatchLevel[]>([]);
+  const errorSig = signal<unknown>(undefined);
+  const pendingSig = signal(false);
+  // `drop` releases the levels of the navigation waiting for an async guard, and
+  // identifies it: a newer navigation or dispose() replaces it, so the verdict of
+  // the old one sees `drop !== release` and does nothing.
+  let drop: (() => void) | undefined;
+  const settle = (): void => {
+    drop = undefined;
+    pendingSig.set(false);
+  };
+  // Each level's AbortController, kept off the public MatchLevel shape.
+  const ctls = new WeakMap<MatchLevel, AbortController>();
+  // Swap the chain on screen, aborting every level that leaves it (RT-03).
+  const commit = (next: MatchLevel[]): void => {
+    for (const l of matchesSig.peek()) if (!next.includes(l)) ctls.get(l)?.abort();
+    matchesSig.set(next);
+  };
 
-  function buildLevels(c: Compiled, m: RegExpExecArray, pathname: string, query: URLSearchParams): MatchLevel[] {
+  // Builds the matched chain WITHOUT running anything; `load` starts the loaders.
+  // The caller runs the guards first and calls `load` only when every guard has
+  // let the navigation through: a blocked or redirected route fetches nothing
+  // (ADR 0021, F12).
+  function buildLevels(
+    c: Compiled,
+    m: RegExpExecArray,
+    pathname: string,
+    query: URLSearchParams,
+  ): { levels: MatchLevel[]; load: (from: number) => void } {
     const params: Record<string, string> = {};
     c.names.forEach((n, i) => {
       params[n] = safeDecode(m[i + 1] ?? "");
     });
-    return c.chain.map((route, i) => {
+    const loads: Array<(() => void) | undefined> = [];
+    const levels = c.chain.map((route, i) => {
       const data = signal<unknown>(undefined);
-      const ctx: RouteContext = { path: pathname, params, query, data: () => data() };
-      // Loader runs on activation; its result flows into ctx.data() reactively.
-      if (route.loader) {
-        const out = route.loader(ctx);
-        if (out && typeof (out as Promise<unknown>).then === "function") {
-          (out as Promise<unknown>).then((v) => data.set(v)).catch(() => data.set(undefined));
-        } else {
-          data.set(out);
+      const error = signal<unknown>(undefined);
+      const ctl = new AbortController();
+      const ctx: RouteContext = { path: pathname, params, query, data: () => data(), error: () => error(), signal: ctl.signal };
+      // The loader's result flows into ctx.data() reactively, and its failure into
+      // ctx.error() — never swallowed into "no data".
+      const loader = route.loader;
+      loads[i] = loader && (() => {
+        try {
+          const out = loader(ctx);
+          if (out && typeof (out as Promise<unknown>).then === "function") {
+            // A rejection caused by our own abort is a cancel, not a failure to show.
+            (out as Promise<unknown>).then((v) => data.set(v), (e) => ctl.signal.aborted || error.set(e));
+          } else {
+            data.set(out);
+          }
+        } catch (e) {
+          error.set(e);
         }
-      }
+      });
       const own = c.levelNames[i] ?? [];
       const key = route.path + "|" + own.map((n) => params[n]).join(",");
-      return { route, ctx, key };
+      const level: MatchLevel = { route, ctx, key };
+      ctls.set(level, ctl);
+      return level;
     });
+    // The loaders from level `from` down start together (in parallel), root first.
+    return { levels, load: (from) => loads.forEach((run, i) => i >= from && run?.()) };
   }
 
-  const resolve = (): void => {
+  // Guards may redirect, and a redirect resolves again: two guards sending the user
+  // to each other recursed until the stack overflowed. Each navigation counts its
+  // hops and stops a loop after MAX_REDIRECTS (S-03).
+  const MAX_REDIRECTS = 10;
+  const resolve = (hops = 0): void => {
+    drop?.();
+    settle();
+    if (hops === 0) errorSig.set(undefined);
     const { pathname, search } = getLocation();
     const query = new URLSearchParams(search);
+    const fallback = (blocked: boolean): void => {
+      if (options.fallback && pathname !== options.fallback) go(options.fallback, true, hops + 1);
+      else {
+        // Nothing mounts — but say why, so the app can show a 403/404 state instead
+        // of an empty screen (F14). Whoever already said why keeps the word: a
+        // redirect loop and a rejected guard both set their own error first.
+        commit([]);
+        if (errorSig.peek() === undefined) {
+          errorSig.set(new Error(`router: ${blocked ? "blocked" : "no route matches"} ${pathname}`));
+        }
+      }
+    };
     for (const c of compiled) {
       const m = c.re.exec(pathname);
       if (!m) continue;
-      const levels = buildLevels(c, m, pathname, query);
-      // Guards run root → leaf; the first to block/redirect wins.
-      let blocked = false;
-      for (const lvl of levels) {
-        const g = lvl.route.guard;
-        if (!g) continue;
-        const verdict = g(lvl.ctx);
-        if (verdict === false) {
-          blocked = true;
-          break;
+      const { levels, load } = buildLevels(c, m, pathname, query);
+      // None of these levels is on screen yet: releasing them aborts their signals.
+      const release = (): void => levels.forEach((l) => ctls.get(l)?.abort());
+      // Apply one verdict; true means "go on to the next guard".
+      const judge = (verdict: boolean | string): boolean => {
+        if (verdict !== false && typeof verdict !== "string") return true;
+        release();
+        if (typeof verdict !== "string") fallback(true);
+        else if (hops < MAX_REDIRECTS) go(verdict, true, hops + 1);
+        else {
+          errorSig.set(new Error(`router: redirect loop — more than ${MAX_REDIRECTS} redirects, last at ${pathname}`));
+          fallback(true);
         }
-        if (typeof verdict === "string") {
-          navigate(verdict, { replace: true });
-          return;
+        return false;
+      };
+      // Guards run root → leaf; the first to block/redirect wins. An async verdict
+      // resumes the walk where it stopped, unless a newer navigation took over.
+      const walk = (from: number): void => {
+        for (let i = from; i < levels.length; i++) {
+          const verdict = levels[i]!.route.guard?.(levels[i]!.ctx);
+          if (typeof (verdict as Promise<unknown> | undefined)?.then === "function") {
+            drop = release;
+            pendingSig.set(true);
+            (verdict as Promise<boolean | string>).then(
+              (v) => drop === release && (settle(), judge(v) && walk(i + 1)),
+              (e) => drop === release && (settle(), errorSig.set(e), judge(false)),
+            );
+            return;
+          }
+          if (!judge(verdict as boolean | string)) return;
         }
-      }
-      if (blocked) break; // → fallback
-      matchesSig.set(levels);
+        // A level whose key matches the one already held, from the root down, is
+        // the level the outlet keeps mounted: keep it — same ctx, no second fetch
+        // into a ctx no one would display. Only the levels that change load.
+        const held = matchesSig.peek();
+        let kept = 0;
+        while (kept < levels.length && held[kept]?.key === levels[kept]!.key) levels[kept] = held[kept]!, kept++;
+        load(kept); // every guard said yes: only now fetch
+        commit(levels);
+      };
+      walk(0);
       return;
     }
-    if (options.fallback && pathname !== options.fallback) {
-      navigate(options.fallback, { replace: true });
-    } else {
-      matchesSig.set([]);
-    }
+    fallback(false);
   };
 
-  function navigate(to: string, opts: { replace?: boolean } = {}): void {
+  function go(to: string, replace: boolean | undefined, hops: number): void {
     const hist = (globalThis as { history?: History }).history;
-    if (hist) hist[opts.replace ? "replaceState" : "pushState"](null, "", to);
-    resolve();
+    if (hist) hist[replace ? "replaceState" : "pushState"](null, "", to);
+    resolve(hops);
+  }
+  function navigate(to: string, opts: { replace?: boolean } = {}): void {
+    go(to, opts.replace, 0);
   }
 
   const onPop = (): void => resolve();
@@ -249,40 +424,9 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   if (win) win.addEventListener("popstate", onPop);
   resolve();
 
-  // Reactively mount the chain level `level` into `host`, keyed so an unchanged
-  // level is NOT remounted (shared-layout preservation). Must run inside an owner.
-  function mountLevel(host: Element, level: number): void {
-    let disposeCur: (() => void) | null = null;
-    let curKey: string | null | undefined = undefined;
-    let gen = 0;
-    const stop = effect(() => {
-      const lvl = matchesSig()[level];
-      const key = lvl ? lvl.key : null;
-      if (key === curKey) return; // same identity → keep this level mounted
-      curKey = key;
-      const token = ++gen;
-      if (disposeCur) {
-        disposeCur();
-        disposeCur = null;
-      }
-      if (!lvl) return;
-      const childCtx: RouterCtxValue = { matches: () => matchesSig(), depth: level + 1 };
-      const place = (comp: Component<RouteContext>): void => {
-        if (token !== gen) return;
-        disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
-      };
-      if (lvl.route.component) place(lvl.route.component);
-      else if (lvl.route.load) lvl.route.load().then((mod) => place(mod.default));
-    });
-    onCleanup(() => {
-      stop();
-      if (disposeCur) disposeCur();
-    });
-  }
-
   function outlet(host: Element): () => void {
     return createRoot((dispose) => {
-      mountLevel(host, 0);
+      mountAt(host, { matches: () => matchesSig(), depth: 0, fail: (e) => errorSig.set(e) });
       return dispose;
     });
   }
@@ -297,9 +441,14 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     current,
     matches: () => matchesSig(),
     navigate,
+    error: () => errorSig(),
+    pending: () => pendingSig(),
     outlet,
     dispose() {
       if (win) win.removeEventListener("popstate", onPop);
+      drop?.(); // a verdict still on its way lands nowhere
+      settle();
+      commit([]);
     },
   };
 }
@@ -312,36 +461,9 @@ export function Outlet(): TemplateResult {
   const rc = inject(RouterContext);
   return html`<dx-outlet
     ref=${(host: Element): void => {
-      if (!rc) return;
       // Owned by the enclosing layout's root (we are inside its mount), so this
-      // slot is torn down with the layout. Mirrors mountLevel but reads the
-      // depth from context.
-      let disposeCur: (() => void) | null = null;
-      let curKey: string | null | undefined = undefined;
-      let gen = 0;
-      const stop = effect(() => {
-        const lvl = rc.matches()[rc.depth];
-        const key = lvl ? lvl.key : null;
-        if (key === curKey) return;
-        curKey = key;
-        const token = ++gen;
-        if (disposeCur) {
-          disposeCur();
-          disposeCur = null;
-        }
-        if (!lvl) return;
-        const childCtx: RouterCtxValue = { matches: rc.matches, depth: rc.depth + 1 };
-        const place = (comp: Component<RouteContext>): void => {
-          if (token !== gen) return;
-          disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
-        };
-        if (lvl.route.component) place(lvl.route.component);
-        else if (lvl.route.load) lvl.route.load().then((mod) => place(mod.default));
-      });
-      onCleanup(() => {
-        stop();
-        if (disposeCur) disposeCur();
-      });
+      // slot is torn down with the layout.
+      if (rc) mountAt(host, rc);
     }}
   ></dx-outlet>`;
 }

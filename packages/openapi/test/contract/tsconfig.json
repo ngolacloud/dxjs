@@ -1,0 +1,15 @@
+{
+  "//": "Contract gate (T-06): ok.ts must type-check against the generated api.gen.ts, and every @ts-expect-error line in invalid.ts must stay an error. `paths` resolves @dxjs/* to their TS sources. noEmit.",
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [],
+    "baseUrl": "../../../..",
+    "paths": {
+      "@dxjs/core": ["packages/core/src/index.ts"],
+      "@dxjs/transport": ["packages/transport/src/index.ts"],
+      "@dxjs/openapi": ["packages/openapi/src/index.ts"]
+    }
+  },
+  "include": ["ok.ts", "invalid.ts"]
+}

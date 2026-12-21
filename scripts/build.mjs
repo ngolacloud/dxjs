@@ -40,7 +40,7 @@ const PKGS = [
   { name: "query" },
   { name: "stream" }, // deps: core
   { name: "forms" },
-  { name: "openapi" }, // deps: transport — after transport (its .d.ts is needed)
+  { name: "openapi", entries: ["index", "codegen"] }, // deps: transport; codegen = the dxcontract generator (T-06)
   { name: "soap" }, // deps: transport
   { name: "proto" }, // deps: transport
   { name: "seiva" }, // deps: core, transport, query — after all three

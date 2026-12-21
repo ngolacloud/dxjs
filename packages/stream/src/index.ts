@@ -19,6 +19,8 @@ export type { StreamSource, StreamController, WsSourceOptions, SseSourceOptions 
 // Feed — the reactive buffer (batching, coalescing, windowing, backpressure).
 export { streamFeed } from "./feed.ts";
 export type { Backpressure, StreamFeedOptions, StreamFeed } from "./feed.ts";
+// ADR 0025 — the one connection state of every live primitive.
+export type { LiveStatus } from "@dxjs/core";
 
 // Kafka — envelope type + preconfigured source/feed over the gateway contract.
 export { kafkaSource, kafkaFeed } from "./kafka.ts";

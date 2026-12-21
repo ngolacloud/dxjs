@@ -1,0 +1,412 @@
+{
+ "esbuild": "0.28.2",
+ "rows": [
+  {
+   "pkg": "@dxjs/canvas",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 4149,
+    "gz": 1946,
+    "br": 1785
+   },
+   "full": {
+    "min": 6729,
+    "gz": 2963,
+    "br": 2722
+   }
+  },
+  {
+   "pkg": "@dxjs/charts",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom",
+    "@dxjs/component",
+    "chart.js"
+   ],
+   "iso": {
+    "min": 187917,
+    "gz": 65571,
+    "br": 56994
+   },
+   "full": {
+    "min": 189907,
+    "gz": 66279,
+    "br": 57672
+   }
+  },
+  {
+   "pkg": "@dxjs/component",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom"
+   ],
+   "iso": {
+    "min": 4395,
+    "gz": 2106,
+    "br": 1866
+   },
+   "full": {
+    "min": 12857,
+    "gz": 5267,
+    "br": 4759
+   }
+  },
+  {
+   "pkg": "@dxjs/core",
+   "deps": [],
+   "iso": {
+    "min": 3627,
+    "gz": 1510,
+    "br": 1387
+   },
+   "full": {
+    "min": 3627,
+    "gz": 1510,
+    "br": 1387
+   }
+  },
+  {
+   "pkg": "@dxjs/dev",
+   "deps": [
+    "@dxjs/edge"
+   ],
+   "iso": {
+    "err": "Build failed with 6 errors:"
+   },
+   "full": {
+    "min": 7246,
+    "gz": 3250,
+    "br": 2873
+   }
+  },
+  {
+   "pkg": "@dxjs/devtools",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom"
+   ],
+   "iso": {
+    "min": 2077,
+    "gz": 1013,
+    "br": 892
+   },
+   "full": {
+    "min": 10539,
+    "gz": 4243,
+    "br": 3833
+   }
+  },
+  {
+   "pkg": "@dxjs/dom",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 7711,
+    "gz": 3112,
+    "br": 2780
+   },
+   "full": {
+    "min": 10505,
+    "gz": 4131,
+    "br": 3754
+   }
+  },
+  {
+   "pkg": "@dxjs/edge",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/transport"
+   ],
+   "iso": {
+    "min": 3978,
+    "gz": 1950,
+    "br": 1752
+   },
+   "full": {
+    "min": 4006,
+    "gz": 1943,
+    "br": 1746
+   }
+  },
+  {
+   "pkg": "@dxjs/forms",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 924,
+    "gz": 556,
+    "br": 476
+   },
+   "full": {
+    "min": 3606,
+    "gz": 1605,
+    "br": 1466
+   }
+  },
+  {
+   "pkg": "@dxjs/i18n",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 920,
+    "gz": 518,
+    "br": 453
+   },
+   "full": {
+    "min": 3492,
+    "gz": 1552,
+    "br": 1406
+   }
+  },
+  {
+   "pkg": "@dxjs/jsx",
+   "deps": [
+    "@dxjs/dom"
+   ],
+   "iso": {
+    "min": 125,
+    "gz": 115,
+    "br": 103
+   },
+   "full": {
+    "min": 158,
+    "gz": 140,
+    "br": 119
+   }
+  },
+  {
+   "pkg": "@dxjs/k8s",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom",
+    "@dxjs/ui"
+   ],
+   "iso": {
+    "min": 1327,
+    "gz": 668,
+    "br": 581
+   },
+   "full": {
+    "min": 17793,
+    "gz": 7038,
+    "br": 6272
+   }
+  },
+  {
+   "pkg": "@dxjs/logs",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom",
+    "@dxjs/ui"
+   ],
+   "iso": {
+    "min": 1175,
+    "gz": 682,
+    "br": 603
+   },
+   "full": {
+    "min": 5264,
+    "gz": 2345,
+    "br": 2131
+   }
+  },
+  {
+   "pkg": "@dxjs/openapi",
+   "deps": [
+    "@dxjs/transport"
+   ],
+   "iso": {
+    "min": 3300,
+    "gz": 1550,
+    "br": 1384
+   },
+   "full": {
+    "min": 3472,
+    "gz": 1611,
+    "br": 1452
+   }
+  },
+  {
+   "pkg": "@dxjs/proto",
+   "deps": [
+    "@dxjs/transport"
+   ],
+   "iso": {
+    "min": 971,
+    "gz": 554,
+    "br": 487
+   },
+   "full": {
+    "min": 1143,
+    "gz": 606,
+    "br": 538
+   }
+  },
+  {
+   "pkg": "@dxjs/query",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 1759,
+    "gz": 864,
+    "br": 784
+   },
+   "full": {
+    "min": 4346,
+    "gz": 1862,
+    "br": 1717
+   }
+  },
+  {
+   "pkg": "@dxjs/seiva",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/transport",
+    "@dxjs/query"
+   ],
+   "iso": {
+    "min": 2551,
+    "gz": 1145,
+    "br": 1019
+   },
+   "full": {
+    "min": 2566,
+    "gz": 1150,
+    "br": 1021
+   }
+  },
+  {
+   "pkg": "@dxjs/server",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom"
+   ],
+   "iso": {
+    "min": 8995,
+    "gz": 3540,
+    "br": 3196
+   },
+   "full": {
+    "min": 16380,
+    "gz": 5973,
+    "br": 5357
+   }
+  },
+  {
+   "pkg": "@dxjs/shell",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom",
+    "@dxjs/canvas"
+   ],
+   "iso": {
+    "min": 3296,
+    "gz": 1665,
+    "br": 1491
+   },
+   "full": {
+    "min": 6887,
+    "gz": 3082,
+    "br": 2791
+   }
+  },
+  {
+   "pkg": "@dxjs/soap",
+   "deps": [
+    "@dxjs/transport"
+   ],
+   "iso": {
+    "min": 3256,
+    "gz": 1516,
+    "br": 1359
+   },
+   "full": {
+    "min": 3456,
+    "gz": 1600,
+    "br": 1439
+   }
+  },
+  {
+   "pkg": "@dxjs/stream",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 3501,
+    "gz": 1590,
+    "br": 1449
+   },
+   "full": {
+    "min": 6167,
+    "gz": 2574,
+    "br": 2359
+   }
+  },
+  {
+   "pkg": "@dxjs/terminal",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom"
+   ],
+   "iso": {
+    "min": 1088,
+    "gz": 661,
+    "br": 576
+   },
+   "full": {
+    "min": 3809,
+    "gz": 1761,
+    "br": 1598
+   }
+  },
+  {
+   "pkg": "@dxjs/transport",
+   "deps": [
+    "@dxjs/core"
+   ],
+   "iso": {
+    "min": 10824,
+    "gz": 4408,
+    "br": 3976
+   },
+   "full": {
+    "min": 13450,
+    "gz": 5392,
+    "br": 4893
+   }
+  },
+  {
+   "pkg": "@dxjs/ui",
+   "deps": [
+    "@dxjs/core",
+    "@dxjs/dom",
+    "@dxjs/component"
+   ],
+   "iso": {
+    "min": 108918,
+    "gz": 32930,
+    "br": 28139
+   },
+   "full": {
+    "min": 109275,
+    "gz": 33157,
+    "br": 28413
+   }
+  },
+  {
+   "pkg": "app: counter (core+dom+component, tree-shaken)",
+   "iso": null,
+   "full": {
+    "min": 8792,
+    "gz": 3547,
+    "br": 3187
+   }
+  }
+ ]
+}

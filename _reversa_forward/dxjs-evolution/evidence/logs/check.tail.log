@@ -1,0 +1,25 @@
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 26250.567184
+
+> dxjs-monorepo@0.0.0 gate:size
+> node scripts/size.mjs
+
+✓ @dxjs/core: 1511 B gzip / budget 2048 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/dom: 3114 B gzip / budget 3200 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/jsx: 115 B gzip / budget 1024 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/component: 2107 B gzip / budget 2560 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/server: 3543 B gzip / budget 3584 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/transport: 4409 B gzip / budget 5120 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/canvas: 1946 B gzip / budget 3072 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/edge: 1950 B gzip / budget 3072 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/ui: 33059 B gzip / budget 34816 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/query: 864 B gzip / budget 2048 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/forms: 556 B gzip / budget 2048 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/openapi: 1550 B gzip / budget 2048 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/soap: 1516 B gzip / budget 2048 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/proto: 554 B gzip / budget 1536 B  [real (esbuild bundle + minify + gzip)]
+✓ @dxjs/seiva: 1145 B gzip / budget 2048 B  [real (esbuild bundle + minify + gzip)]
+size gate PASSED.
+ℹ @dxjs/charts: 65892 B gzip (chart.js bundled; exempt from the size budget)

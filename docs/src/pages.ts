@@ -566,7 +566,7 @@ html\`<input @input=\${f.field("email").onInput}
           <span class="demo-out">${() => result()}</span>
         </div>
       </form>`,
-      note: "errors/isValid/dirty are computeds over the field signals; validate with a plain function or adapt a zod schema via zodValidate (no zod dependency).",
+      note: "errors/isValid/dirty are computeds over the field signals; validate with a plain function or adapt a zod schema via zodValidate (no zod dependency). A nested issue keeps its whole path (linhas.0.nome) and error(\"linhas\") shows the first one; a refine with no path is the form's own error, formError(), and blocks the submit.",
     })}
   `;
 });
@@ -653,7 +653,7 @@ const MigrationPage = component(() => html`
     mapRow("ErrorBoundary", "onError / errorBoundary", "Client (onError) and SSR (errorBoundary) boundaries."),
     mapRow("Suspense", "suspense()", "SSR streaming boundary (see Recipes)."),
     mapRow("react-router", "createRouter + Outlet", "Nested routes, shared layouts, typed loaders."),
-    mapRow("react-query", "@dxjs/query", "Cache, dedupe, SWR, invalidate."),
+    mapRow("react-query", "@dxjs/query", "Cache, dedupe, SWR, invalidate, mutations with rollback."),
   ])}
   ${p("The big mental shift: do NOT lift state to re-render. Put it in a signal; the one binding that reads it updates. A component body is a constructor, not a render function — it does not re-run.")}
 
@@ -697,8 +697,8 @@ const r = createRouter([
 ]);
 r.outlet(document.getElementById("app"));
 
-// In UserDetail the loaded data is reactive:
-//   html\`<h1>\${() => c.data()?.name ?? "…"}</h1>\``,
+// In UserDetail the loaded data is reactive, and so is a failure (a 403):
+//   html\`<h1>\${() => c.error() ? "Not allowed" : c.data()?.name ?? "…"}</h1>\``,
     note: "Navigating /users/1 → /users/2 re-mounts ONLY the child; UsersLayout (and its signals) is preserved.",
   })}
 
