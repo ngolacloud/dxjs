@@ -12,7 +12,7 @@
 // everything is torn down by the owning scope. No eval, no document.write, no
 // innerHTML of data, no inline handlers → runs under a strict CSP.
 
-import { effect, createRoot, onCleanup } from "@dxjs/core";
+import { effect, createRoot, onCleanup, untrack } from "@dxjs/core";
 import { isUrlAttr, sanitizeUrl, isUnsafeProp } from "./escape.ts";
 
 const ATTR_MARKER = "__dxm_attr__";
@@ -455,7 +455,10 @@ function bindChild(comment: ChildNode, value: unknown, ds: Disposer[]): void {
   }
 
   ds.push(effect(() => {
-    const v = val(value);
+    // A child function may return another, as a branch returning a portal does:
+    // call down to a value (it used to show the function's source as text).
+    let v = value;
+    while (typeof v === "function") v = (v as () => unknown)();
     clear();
     place(v);
   }));
@@ -525,13 +528,26 @@ function instantiate(view: TemplateResult, svg = false): Instance {
  * html`…` template or a JSX descriptor (`@dxjs/jsx`) — the two interleave.
  */
 export function render(view: TemplateResult | ElementResult, host: Element): Disposer {
-  return createRoot((dispose) => {
-    const inst = renderOne(view);
-    for (const n of inst.nodes) host.appendChild(n);
-    onCleanup(() => {
-      inst.dispose();
-      for (const n of inst.nodes) if (n.parentNode) n.parentNode.removeChild(n);
-    });
-    return dispose;
+  return createRoot((dispose) => (mountInto(view, host), dispose));
+}
+
+/** Render `view` at the end of `host`, owned by the current scope. */
+function mountInto(view: TemplateResult | ElementResult, host: Element): void {
+  const inst = renderOne(view);
+  for (const n of inst.nodes) host.appendChild(n);
+  onCleanup(() => {
+    inst.dispose();
+    for (const n of inst.nodes) if (n.parentNode) n.parentNode.removeChild(n);
   });
+}
+
+/**
+ * Render `view` into `target` (a modal or a toast into `document.body`) instead of
+ * where the portal is written (C-03). The view still belongs to that place: it is
+ * rendered when the place is, sees the place's context, and is removed with it
+ * (a portal in a branch comes and goes with the branch). Other content of
+ * `target` is left alone. DOM events bubble where the view is, through `target`.
+ */
+export function portal(target: Element, view: TemplateResult | ElementResult): () => string {
+  return () => untrack(() => (mountInto(view, target), ""));
 }
