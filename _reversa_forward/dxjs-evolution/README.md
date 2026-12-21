@@ -3,7 +3,7 @@
 > **Medido a:** 2026-12-16, 16:44–16:47 (hora local) · **Revisão:** `develop` @ `ae7cffa536bb92eabee64da2dfea068af48edd6b`
 > (a árvore é igual à da `main` @ `37a26b8`, a revisão da auditoria anterior; `git diff --stat develop origin/main` vazio).
 > **Onde:** worktree isolada, com `npm install` próprio, para que o build não escrevesse na checkout do projecto.
-> **Matriz de requisitos:** [`evolution-matrix.md`](evolution-matrix.md) · **Evidências brutas:** [`evidence/`](evidence/)
+> **O que falta fazer, hoje:** [`PENDING.md`](PENDING.md) · **Matriz de requisitos:** [`evolution-matrix.md`](evolution-matrix.md) · **Evidências brutas:** [`evidence/`](evidence/)
 
 ## 0. Bloqueio que condiciona tudo o resto
 
@@ -240,6 +240,28 @@ deram conflito **só no `CHANGELOG.md`**, porque todos acrescentam no mesmo pont
     zod. Pelo VERSIONING.md é uma mudança de um export público.
   - **ADR do scope de publicação:** I-10.
 - **I-7 a I-14**, como na tabela acima.
+
+## 7c. Segunda vaga e fecho (2026-12-16 a 2026-12-21)
+
+Tudo o que segue está fundido na `develop`, com CI verde (`check` e `browser`). O que falta, com as decisões do dono e
+a ordem, está em [`PENDING.md`](PENDING.md).
+
+| Área | PRs | Fecha | ADR |
+|---|---|---|---|
+| Transporte e sessão | #52 | S-03 | 0024 |
+| Tempo real | #53, #71, #72 | R-01, R-06 | 0025 |
+| Servidor e edge | #54, #69 | SR-04, SR-02 | — |
+| Contratos OpenAPI | #55, #64 | T-07, T-06 | 0026, 0028 |
+| Router | #56, #58, #60, #61, #63 | RT-06, RT-03, RT-02, RT-05 (chunk), RT-04 | 0027 |
+| Query | #59, #62, #66 | Q-01, Q-02 | — |
+| Forms | #68, #70, #73 | FM-02, FM-03, FM-01 | — |
+| UI, DOM e DevTools | #67, #74, #75, #76 | U-03, `iconButton`, C-03, DV-01 | — |
+| Testes instáveis | #51, #65 | — | — |
+
+- O #57 foi fechado sem fusão: o conteúdo entrou pelo #58.
+- O #74 entrou por commit de fusão, porque o Delonix 360 fixa um commit desse ramo.
+- **Portões na árvore com o #74, o #75 e o #76 juntos:** check 944/944, build, consumer, jsx, CSP 7/7, shell, docs,
+  console, HMR 3/3 e tarball 7/7.
 
 ## 8. Reprodução
 
