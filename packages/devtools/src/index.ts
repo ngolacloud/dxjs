@@ -40,9 +40,18 @@ export function createDevtools(): Devtools {
   // Created before setInspector → this signal itself is NOT instrumented (no
   // self-observation / feedback loop).
   const map = new Map<number, DevtoolsNode>();
-  const snap = signal<DevtoolsNode[]>([]);
+  // F106: every event used to copy the whole map, so the inspector was
+  // quadratic. An event now only bumps `version` (O(1) when nobody listens);
+  // the copy is made when the snapshot is read, once per change.
+  const version = signal(0);
+  let snapshot: DevtoolsNode[] | null = [];
   const publish = (): void => {
-    snap.set([...map.values()]);
+    snapshot = null;
+    version.update((v) => v + 1);
+  };
+  const snap = (): DevtoolsNode[] => {
+    version();
+    return (snapshot ??= [...map.values()]);
   };
 
   setInspector({
