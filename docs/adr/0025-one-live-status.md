@@ -1,8 +1,6 @@
 # ADR 0025 — One connection state for every live primitive
 
-> **Status:** PROPOSED. It was built on 2026-12-16 under the owner's delegated
-> command and awaits the owner's review. The change is additive and can be
-> withdrawn before a release.
+> **Status:** ACCEPTED (owner, 2026-12-23). Built and merged before the decision.
 > **Date:** 2026-12-16
 > **Upstream context:** evolution matrix R-01 ("um tipo de estado, testado nos 3").
 > ADR 0018 gave `liveInvalidation` its `LiveStatus`. R-03 (cursor and replay) needs
