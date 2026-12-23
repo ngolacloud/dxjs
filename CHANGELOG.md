@@ -81,6 +81,17 @@ all `@dxjs/*` packages share one version line.
 
 ### Fixed
 
+- **A bearer that comes through an adapter stays on the trusted origin (F15).**
+  The H4 guard kept `options.auth` off a cross-origin URL, but `restAdapter` put
+  `ctx.auth` in the request headers, after the check, and `sseAdapter` had no check.
+  A descriptor whose `wire.http.path` was absolute and pointed to another origin
+  sent the user's token there.
+  - `restAdapter` passes `ctx.auth` as the new `RequestOptions.auth`, which is
+    attached only on the trusted origin, like `options.auth`.
+  - `sseAdapter` checks the URL it fetches (`baseUrl` + path) the same way.
+  - An `authorization` you set yourself in `headers` is still sent as is: that is
+    an explicit choice, not the session's credential.
+
 - **`@dxjs/devtools` no longer makes the app quadratic** (DV-01, F106, #76). Every
   graph event (a node created, a value, a run, a disposal) copied the whole
   node map. With 8000 signals, each created and written once, the app ran 316×

@@ -57,6 +57,10 @@ export interface RequestOptions extends ResilienceOptions {
    *  an Idempotency-Key); set `false` to forbid retrying an otherwise-idempotent
    *  method. Unset → decided by the HTTP method. */
   idempotent?: boolean;
+  /** A bearer for this request, attached only while the URL stays on the trusted
+   *  origin, like `options.auth` (H4). Adapters pass `ctx.auth` here (F15). An
+   *  `authorization` in `headers` is the caller's own choice and is sent as is. */
+  auth?: string;
 }
 
 export interface Client {
@@ -101,7 +105,7 @@ function buildUrl(base: string, path: string, query?: RequestOptions["query"]): 
  *  its origin equals the configured baseUrl's origin. With no baseUrl there is no
  *  trusted origin, so an absolute URL is treated as untrusted. Guards the bearer
  *  from leaking to an attacker host via an absolute `path` (H4). */
-function isTrustedOrigin(base: string, url: string): boolean {
+export function isTrustedOrigin(base: string, url: string): boolean {
   if (!/^https?:\/\//i.test(url)) return true; // relative → app origin
   try {
     const target = new URL(url);
@@ -146,7 +150,7 @@ export function createClient(options: ClientOptions = {}): Client {
     const url = buildUrl(base, path, opts.query);
 
     const headers: Record<string, string> = { "content-type": "application/json" };
-    const token = options.auth?.();
+    const token = opts.auth ?? options.auth?.();
     // Attach the bearer ONLY when the final URL stays on the trusted origin — an
     // absolute cross-origin path must never carry the user's credential (H4).
     if (token && isTrustedOrigin(base, url)) headers["authorization"] = "Bearer " + token;
