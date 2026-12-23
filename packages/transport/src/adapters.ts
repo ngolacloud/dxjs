@@ -4,7 +4,7 @@
 // same `Transport` interface, so the app code and resource/query/forms are
 // identical regardless of protocol. Adapters are opt-in and tree-shakeable.
 
-import { createClient, type ClientOptions, type RequestOptions } from "./rest.ts";
+import { createClient, isTrustedOrigin, type ClientOptions, type RequestOptions } from "./rest.ts";
 import { createConnectClient, type ConnectOptions } from "./connect.ts";
 import {
   type Transport,
@@ -44,12 +44,10 @@ export function restAdapter(options: ClientOptions = {}): Transport {
       const verb = (http.method ?? (m.idempotent ? "GET" : "POST")).toUpperCase();
       const path = typeof http.path === "function" ? http.path(req) : (http.path ?? `/${m.service}/${m.method}`);
       const headers: Record<string, string> = { ...(ctx.meta ?? {}) };
-      const token = resolveAuth(ctx.auth);
-      if (token) headers["authorization"] = "Bearer " + token;
       if (ctx.traceId) headers["traceparent"] = ctx.traceId;
       if (ctx.idempotencyKey) headers["idempotency-key"] = ctx.idempotencyKey;
       const sendBody = verb !== "GET" && verb !== "HEAD" && verb !== "DELETE";
-      const ro: RequestOptions = { signal: ctx.signal, headers, idempotent: m.idempotent, timeout: ctx.timeoutMs };
+      const ro: RequestOptions = { signal: ctx.signal, headers, idempotent: m.idempotent, timeout: ctx.timeoutMs, auth: resolveAuth(ctx.auth) };
       if (!sendBody && http.query && req && typeof req === "object") {
         ro.query = req as RequestOptions["query"];
       }
@@ -164,7 +162,8 @@ export function sseAdapter(options: SseAdapterOptions = {}): Transport {
       }
       const baseHeaders: Record<string, string> = { accept: "text/event-stream", ...(ctx.meta ?? {}) };
       const token = resolveAuth(ctx.auth ?? options.auth);
-      if (token) baseHeaders["authorization"] = "Bearer " + token;
+      // Only on the trusted origin: an absolute path elsewhere gets no bearer (F15).
+      if (token && isTrustedOrigin(base, base + path)) baseHeaders["authorization"] = "Bearer " + token;
       if (ctx.traceId) baseHeaders["traceparent"] = ctx.traceId;
 
       const dec = new TextDecoder();

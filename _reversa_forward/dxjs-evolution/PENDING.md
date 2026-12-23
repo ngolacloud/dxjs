@@ -57,20 +57,19 @@ fecho registado no histórico do git: confirmar no código antes de começar.**
 
 | Ordem | Id | O que falta | Caminhos | Nota |
 |---|---|---|---|---|
-| 1 | F15 | A credencial do adaptador não passa pela protecção que cobre `options.auth` | `packages/transport` | Segurança; 78 B livres |
-| 2 | F63 | No `soap`, um pedido com objectos aninhados sai como `[object Object]` | `packages/soap` | |
-| 3 | D-02, D-04 | `SHA256SUMS` e SBOM na release; instalar a versão N e a N-1 sem rede | `.github/workflows`, `scripts` | Não publicar |
-| 4 | U-05 | Auditoria de acessibilidade automática no browser e checklist manual | `e2e`, `package.json` | |
-| 5 | DV-02 | O comentário do `devtoolsPanel` ensina uma chamada que mostra código-fonte (F107); esconder valores sensíveis | `packages/devtools` | O F107 confirmado a 2026-12-21 |
-| 6 | DV-01b | O painel aberto ainda redesenha todas as linhas por evento | `packages/devtools` | Falta chave por linha |
-| 7 | SR-03 | Diagnóstico de diferenças na hidratação (F20, F21, F23) | `packages/server` | 4 B livres: pode depender de D1 |
-| 8 | F48, F49, F56 | Canvas: pré-visualização parada e escrita sem `batch`. Shell: realce errado em turco e alemão | `packages/canvas`, `packages/shell` | |
-| 9 | F81, F82 | JSX: sem SVG e sem listas com chave | `packages/jsx` | Muda contrato: ADR |
-| 10 | A-02 | Injecção de dependências com tipos, substituição e detecção de ciclos | `packages/core` | ADR |
-| 11 | PF-06 | Medir tempo real a 10, 100 e 1000 eventos por segundo | `scripts`, `e2e` | |
-| 12 | E-02, E-03 | Servidor de laboratório com dois processos; falhas de rede e troca de identidade no browser | `e2e`, `examples` | |
-| 13 | DX-01, DX-02, DX-03 | Comando `dxjs` (new, generate, doctor, migrate) | `packages/dev` | ADR; o `contract` já existe (#64) |
-| 14 | DV-04, E-01 | Inspectores de router, forms, query e transporte; aplicação de referência | vários | Por último: junta as peças |
+| 1 | F63 | No `soap`, um pedido com objectos aninhados sai como `[object Object]` | `packages/soap` | |
+| 2 | D-02, D-04 | `SHA256SUMS` e SBOM na release; instalar a versão N e a N-1 sem rede | `.github/workflows`, `scripts` | Não publicar |
+| 3 | U-05 | Auditoria de acessibilidade automática no browser e checklist manual | `e2e`, `package.json` | |
+| 4 | DV-02 | O comentário do `devtoolsPanel` ensina uma chamada que mostra código-fonte (F107); esconder valores sensíveis | `packages/devtools` | O F107 confirmado a 2026-12-21 |
+| 5 | DV-01b | O painel aberto ainda redesenha todas as linhas por evento | `packages/devtools` | Falta chave por linha |
+| 6 | SR-03 | Diagnóstico de diferenças na hidratação (F20, F21, F23) | `packages/server` | 4 B livres: pode depender de D1 |
+| 7 | F48, F49, F56 | Canvas: pré-visualização parada e escrita sem `batch`. Shell: realce errado em turco e alemão | `packages/canvas`, `packages/shell` | |
+| 8 | F81, F82 | JSX: sem SVG e sem listas com chave | `packages/jsx` | Muda contrato: ADR |
+| 9 | A-02 | Injecção de dependências com tipos, substituição e detecção de ciclos | `packages/core` | ADR |
+| 10 | PF-06 | Medir tempo real a 10, 100 e 1000 eventos por segundo | `scripts`, `e2e` | |
+| 11 | E-02, E-03 | Servidor de laboratório com dois processos; falhas de rede e troca de identidade no browser | `e2e`, `examples` | |
+| 12 | DX-01, DX-02, DX-03 | Comando `dxjs` (new, generate, doctor, migrate) | `packages/dev` | ADR; o `contract` já existe (#64) |
+| 13 | DV-04, E-01 | Inspectores de router, forms, query e transporte; aplicação de referência | vários | Por último: junta as peças |
 
 **Parados à espera de D1:** S-02 (sessão por cookie com CSRF, OIDC), R-03 (retomar streams por cursor), Q-05
 (juntar tempo real com fetch; depende do R-03) e o resto do RT-05 (scroll e 404).
