@@ -8,6 +8,42 @@ all `@dxjs/*` packages share one version line.
 
 ### Added
 
+- **`iconButton` in `@dxjs/ui`: a button with only an icon, and its name as a
+  tooltip** (#74).
+
+  ```ts
+  iconButton({ label: "Refresh", icon: refreshIcon, onClick: reload })
+  ```
+
+  - `label` is required. It is both the accessible name and the tooltip, and the
+    call throws without it: a button nobody can name is a defect.
+  - The button is the only focusable element. The tooltip shows on hover and on
+    keyboard focus, after a short delay, and is hidden from screen readers, which
+    already hear the name. There is no `title`, so the browser's own tooltip does
+    not repeat it.
+  - Escape hides the tooltip without moving the pointer or the focus (WCAG 1.4.13).
+  - The tooltip is placed against the window, not the container, so an
+    `overflow: hidden` parent does not cut it. At an edge it turns to the other
+    side. `placement` picks the side (default `bottom`), and `tipPosition()` is
+    exported for the same calculation elsewhere.
+  - `pressed` makes it a toggle and says its state aloud. `variant` defaults to
+    `subtle`.
+
+- **`portal(target, view)` in `@dxjs/dom` (C-03, #75).** Renders a view into another
+  element, for example a modal or a toast into `document.body`, from where it is
+  written:
+
+  ```ts
+  html`${() => open() ? portal(document.body, html`<div class="modal">…</div>`) : null}`
+  ```
+
+  The view still belongs to the place where it is written. It is rendered with that
+  place, sees that place's context (`provide`/`inject`), and is removed with it, so
+  a portal in a branch comes and goes with the branch. Other content of `target` is
+  left alone. A component that reads a signal at its top does not remount the view.
+  - A function child that returns another function is now called until it gives a
+    value. It used to show the inner function's source as text.
+
 - **`@dxjs/forms`: nested values by path, and field arrays** (FM-01).
   `value`, `setValue` and `field` also take a dotted path (`"linhas.0.qtd"`),
   typed by the new `Path<V>` and `PathValue<V, P>`. A wrong path or a value of
@@ -44,6 +80,14 @@ all `@dxjs/*` packages share one version line.
   synchronous `onValid`, the submit still runs in the same tick.
 
 ### Fixed
+
+- **`@dxjs/devtools` no longer makes the app quadratic** (DV-01, F106, #76). Every
+  graph event (a node created, a value, a run, a disposal) copied the whole
+  node map. With 8000 signals, each created and written once, the app ran 316×
+  slower with the inspector on: 465 ms against 1.5 ms. An event now only bumps
+  a version, and the snapshot is copied when it is read, once per change: the
+  same run takes 10.6 ms. Reads stay synchronous and current, and a mounted
+  panel still updates on each event.
 
 - **A navigation that lands nowhere says why (F14, RT-06).** A guard that blocked
   with no `fallback`, a path no route matched, or a fallback blocked in turn used
