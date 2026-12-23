@@ -1,6 +1,8 @@
 # ADR 0028 — OpenAPI: deterministic TypeScript codegen (`dxcontract`)
 
-> **Status:** PROPOSED. Each decision below is open for the owner to change.
+> **Status:** ACCEPTED (owner, 2026-12-23). Built and merged before the decision.
+> The alternatives in §3 stay as written: the `dxcontract` name, `string` for
+> int64, and unions refused.
 > **Date:** 2026-12-17
 > **Upstream context:** Gate zero item T-06 ("deterministic types/SDK codegen;
 > `contract sync` idempotent; `check` fails on drift; negative types by `tsc`").

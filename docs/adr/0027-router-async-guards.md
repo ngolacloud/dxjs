@@ -1,6 +1,6 @@
 # ADR 0027 — Router: async guards
 
-> **Status:** PROPOSED — awaiting the owner's decision
+> **Status:** ACCEPTED (owner, 2026-12-23). Built and merged before the decision.
 > **Date:** 2026-12-16
 > **Upstream context:** Gate zero item RT-02 ("async guards and resolvers; loaders
 > after the guards"). Builds on ADR 0021 (guards before loaders) and RT-03
