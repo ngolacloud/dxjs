@@ -1,6 +1,6 @@
 # dxjs — fila de trabalho pendente
 
-> **Medido a:** 2026-12-21, `develop` @ `1d3cb62`, com todos os PRs fundidos. · **Matriz completa:**
+> **Medido a:** 2026-12-21, `develop` @ `1d3cb62`, com todos os PRs fundidos; ADRs aceites a 2026-12-23. · **Matriz completa:**
 > [`evolution-matrix.md`](evolution-matrix.md) · **Para continuar:** `/adr` (instalação no fim desta página).
 
 ## 0. Antes de construir: a config do Reversa
@@ -14,18 +14,10 @@ caminhos a pôr em `allowedPaths`, com `allowLegacyEdits: true`:
  "package.json", "package-lock.json", "README.md", "CHANGELOG.md", "DESIGN.md", "VERSIONING.md"]
 ```
 
-## 1. ADRs propostos: já construídos, à espera do «aceito» do dono
+## 1. ADRs propostos
 
-O código destes cinco está fundido. Aceitar muda só a linha `Status` do ADR. Recusar implica retirar o código
-**antes** da próxima release.
-
-| ADR | O que decide | PR | Recomendação |
-|---|---|---|---|
-| [0024](../../docs/adr/0024-one-redirect-per-lost-session.md) | Vários 401 da mesma sessão perdida mandam iniciar sessão uma só vez | #52 | Aceitar |
-| [0025](../../docs/adr/0025-one-live-status.md) | Um só estado de ligação para SSE, WebSocket e feeds | #53 | Aceitar |
-| [0026](../../docs/adr/0026-int64-as-decimal-string.md) | Um int64 viaja como texto decimal. **Muda comportamento:** recusa números acima de 2^53, que já chegavam errados | #55 | Aceitar |
-| [0027](../../docs/adr/0027-router-async-guards.md) | Guardas do router podem ser assíncronas; se a guarda falhar, a rota fica bloqueada | #60 | Aceitar |
-| [0028](../../docs/adr/0028-openapi-codegen.md) | `dxcontract` gera tipos a partir do OpenAPI. A secção 3 deixa abertos o nome do comando, o tipo do int64 e as uniões | #64 | Aceitar como está |
+Nenhum. O dono aceitou os ADRs 0024 a 0028 a 2026-12-23. O código deles já estava fundido (#52, #53, #55, #60,
+#64).
 
 ## 2. Decisões do dono que destravam trabalho
 

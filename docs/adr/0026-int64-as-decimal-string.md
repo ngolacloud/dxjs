@@ -1,7 +1,8 @@
 # ADR 0026 — OpenAPI: an int64 travels as a decimal string
 
-> **Status:** PROPOSED. It was built on 2026-12-16 under the owner's delegated
-> command and awaits the owner's review.
+> **Status:** ACCEPTED (owner, 2026-12-23). Built and merged before the decision.
+> The behaviour change in §3 (int64 strings accepted, numbers past 2^53 refused)
+> is accepted with it.
 > **Date:** 2026-12-16
 > **Upstream context:** evolution matrix T-07: "fixtures com IDs > 2^53
 > preservados como string". This ADR covers the validator half. The type
