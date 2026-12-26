@@ -6,8 +6,9 @@
 //
 // Like the real console, the bearer token rides ONLY in the Authorization header
 // (never in a URL): it is passed as `ctx.auth`, and the REST adapter injects it. The
-// registry is auth-filtered server-side, so its call MUST carry the token;
-// /openapi.json is public, so loadSpec passes none.
+// registry and the contract are both auth-filtered server-side, so those calls MUST
+// carry the token too. The contract comes from the console's own route,
+// /admin/openapi.json: Seiva answers 404 on the public /openapi.json in production.
 
 import { method, type Transport, type CallCtx, type MethodDescriptor } from "@dxjs/transport";
 import type { OpenApiSpec } from "./contract.ts";
@@ -63,9 +64,10 @@ export function loadRegistry(transport: Transport, token?: string): Promise<Regi
   return transport.unary<undefined, Registry>(opDescriptor("GET", "/admin/registry.json"), undefined, authCtx(token));
 }
 
-/** GET /openapi.json (public, same-origin) — the full service contract. */
-export function loadSpec(transport: Transport): Promise<OpenApiSpec> {
-  return transport.unary<undefined, OpenApiSpec>(opDescriptor("GET", "/openapi.json"), undefined);
+/** GET /admin/openapi.json with the bearer token — the full service contract when the
+ *  caller may view a registered resource, otherwise a document with empty `paths`. */
+export function loadSpec(transport: Transport, token?: string): Promise<OpenApiSpec> {
+  return transport.unary<undefined, OpenApiSpec>(opDescriptor("GET", "/admin/openapi.json"), undefined, authCtx(token));
 }
 
 /** Invoke one resource operation at `path`. Errors arrive as SeivaError (the

@@ -1,7 +1,7 @@
 // DOM tests for the console component (happy-dom). Proves: the table renders
 // from a mocked registry+spec, the create affordance appears when can.create is
 // set, an attacker-controlled field renders as TEXT (no element injected), and
-// the bearer token rides in the Authorization header of the registry fetch.
+// the bearer token rides in the Authorization header of the registry and contract fetches.
 import { body, fire } from "../../../packages/dom/test/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -64,7 +64,7 @@ function makeMock(): { fetch: typeof fetch; calls: Call[] } {
     calls.push({ url, init: init ?? {} });
     const pathOnly = url.split("?")[0];
     if (pathOnly.endsWith("/admin/registry.json")) return Promise.resolve(reply(200, JSON.stringify(registry)));
-    if (pathOnly.endsWith("/openapi.json")) return Promise.resolve(reply(200, JSON.stringify(spec)));
+    if (pathOnly === "/admin/openapi.json") return Promise.resolve(reply(200, JSON.stringify(spec)));
     if (pathOnly === "/v1/widgets") return Promise.resolve(reply(200, JSON.stringify(rows)));
     return Promise.resolve(reply(404, "{}"));
   }) as unknown as typeof fetch;
@@ -114,10 +114,19 @@ test("renders a table, create form, escapes values, and sends the bearer", async
   });
   assert.ok(authed, "the token was sent as 'Bearer TESTTOKEN' on /admin/registry.json");
 
-  // ...and never on /openapi.json (public) nor in any URL.
-  const specCall = calls.find((c) => c.url.endsWith("/openapi.json"));
-  const specHeaders = (specCall?.init.headers ?? {}) as Record<string, string>;
-  assert.equal(specHeaders.authorization, undefined, "no bearer on the public spec fetch");
+  // ...and of the contract fetch, on the console's own route: before the token is
+  // entered it goes without a bearer, after it with one. The public /openapi.json
+  // (404 in production) is never read.
+  const specCalls = calls.filter((c) => c.url.endsWith("/openapi.json"));
+  assert.deepEqual(
+    specCalls.map((c) => [c.url, ((c.init.headers ?? {}) as Record<string, string>).authorization]),
+    [
+      ["/admin/openapi.json", undefined],
+      ["/admin/openapi.json", "Bearer TESTTOKEN"],
+    ],
+    "the contract is read from /admin/openapi.json with the caller's token",
+  );
+  // The token never goes in a URL.
   assert.ok(!calls.some((c) => c.url.includes("TESTTOKEN")), "the token never appears in a URL");
 });
 
