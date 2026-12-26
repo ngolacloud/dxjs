@@ -10,7 +10,7 @@ const DIR = new URL(".", import.meta.url).pathname;
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
-const PROXIED = (p) => p.startsWith("/admin") || p === "/openapi.json" || p.startsWith("/v1");
+const PROXIED = (p) => p.startsWith("/admin") || p.startsWith("/v1");
 
 export function start(backendBase, port = 0) {
   const server = createServer(async (req, res) => {
