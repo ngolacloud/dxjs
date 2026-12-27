@@ -9,6 +9,7 @@ import { html, list } from "@dxjs/dom";
 import { component, mount, createRouter } from "@dxjs/component";
 import { createClient, resource, createLiveSource } from "@dxjs/transport";
 import { createQueryClient, query } from "@dxjs/query";
+import { deepValidator } from "@dxjs/openapi/deep";
 import { createForm, problemErrors } from "@dxjs/forms";
 import { openChannel, type Channel } from "@dxjs/transport/channel";
 import { createFetchLiveSource } from "@dxjs/transport/live-source";
@@ -125,6 +126,9 @@ linhas.append({ nome: "rack" });
 const at = (k: number): number => linhas.keys().indexOf(k);
 enc.setValue(`linhas.${at(1)}.qtd`, 2);
 void [_qtd, _nif, _rows, _keys];
+
+const _deep = deepValidator({ message: (f) => `${f.path}: ${f.code}` });
+void _deep;
 
 export { _peeked, _loading, _data, _valid };
 

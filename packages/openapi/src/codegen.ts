@@ -7,7 +7,7 @@
 // keys. Schemas, properties and operations are emitted sorted.
 //
 // Scope: exactly the JSON Schema subset the runtime client validates (schema.ts).
-// Anything else (oneOf, allOf, a schema-valued additionalProperties, a $ref
+// Anything else (oneOf, allOf, an anyOf that is not "T or null", a $ref
 // outside #/components/schemas, …) is REFUSED with every place listed, instead of
 // being typed as something the client does not check (T-05).
 
@@ -27,7 +27,7 @@ export class CodegenError extends Error {
 // Keys whose meaning the generated type carries (or that do not change the type).
 const TYPED = new Set([
   "type", "properties", "required", "items", "enum", "format", "nullable", "$ref", "additionalProperties",
-  "pattern", "minLength", "maxLength", "minimum", "maximum",
+  "anyOf", "pattern", "minLength", "maxLength", "minimum", "maximum",
 ]);
 // Annotations: no effect on the type.
 const NOTES = new Set([
@@ -96,7 +96,9 @@ export function generateTypes(doc: OpenApiDocument): string {
       if (!TYPED.has(k) && !NOTES.has(k) && !k.startsWith("x-")) problems.push(`${at}: \`${k}\` is not supported`);
     }
     const ap = (s as { additionalProperties?: unknown }).additionalProperties;
-    if (ap !== undefined && typeof ap !== "boolean") problems.push(`${at}: a schema-valued \`additionalProperties\` is not supported`);
+    if (ap !== undefined && typeof ap !== "boolean" && Object.keys(s.properties ?? {}).length) {
+      problems.push(`${at}: a schema-valued \`additionalProperties\` is not supported beside \`properties\``);
+    }
 
     if (s.$ref !== undefined) {
       const m = REF.exec(s.$ref);
@@ -106,6 +108,18 @@ export function generateTypes(doc: OpenApiDocument): string {
         return "unknown";
       }
       return target;
+    }
+
+    if (s.anyOf !== undefined) {
+      // Only "T or null", and with nothing beside it that would narrow it further.
+      const isNull = (m: JsonSchema): boolean => m?.type === "null" && Object.keys(m).every((k) => k === "type" || NOTES.has(k) || k.startsWith("x-"));
+      const rest = Array.isArray(s.anyOf) && s.anyOf.length === 2 ? s.anyOf.filter((m) => !isNull(m)) : [];
+      if (rest.length !== 1 || Object.keys(s).some((k) => k !== "anyOf" && TYPED.has(k))) {
+        problems.push(`${at}: \`anyOf\` is not supported, except as one schema and { "type": "null" }`);
+        return "unknown";
+      }
+      const t = type(rest[0], `${at}.anyOf`, pad);
+      return t === "unknown" || t.endsWith("| null") ? t : `${t} | null`;
     }
 
     const types = Array.isArray(s.type) ? s.type : s.type ? [s.type] : [];
@@ -137,14 +151,17 @@ export function generateTypes(doc: OpenApiDocument): string {
               return "unknown";
           }
         });
-      out = parts.length ? [...new Set(parts)].join(" | ") : s.properties ? objectType(s, at, pad) : "unknown";
+      out = parts.length ? [...new Set(parts)].join(" | ") : s.properties || typeof ap === "object" ? objectType(s, at, pad) : "unknown";
     }
     return nullable && out !== "unknown" ? `${out} | null` : out;
   };
 
   const objectType = (s: JsonSchema, at: string, pad: string): string => {
     const props = s.properties;
-    if (!props || !Object.keys(props).length) return "Record<string, unknown>";
+    if (!props || !Object.keys(props).length) {
+      const each = s.additionalProperties;
+      return `Record<string, ${typeof each === "object" ? type(each, `${at}.additionalProperties`, pad) : "unknown"}>`;
+    }
     const required = new Set(s.required ?? []);
     const inner = pad + "  ";
     const lines = sortedKeys(props).map(
@@ -187,15 +204,14 @@ export function generateTypes(doc: OpenApiDocument): string {
         .sort((a, b) => byKey(a.name, b.name))
         .map((p) => `${key(p.name)}${p.required || p.in === "path" ? "" : "?"}: ${type(p.schema ?? { type: "string" }, `${at}.parameters.${p.name}`, "    ")};`)
         .join(" ")} }`;
-    // The same choice the runtime client makes: a body verb sends its JSON body
-    // (the path params are read from it too); any other verb sends its params.
+    // The same choice the runtime client makes: a body verb takes its JSON body and
+    // its params in one object; any other verb takes its params.
     const content = op.requestBody?.content;
     const bodySchema = content ? (content["application/json"]?.schema ?? Object.values(content)[0]?.schema) : undefined;
     let request: string;
     if (BODY_VERBS.has(verb) && bodySchema) {
       const body = type(bodySchema, `${at}.requestBody`, "    ");
-      const inPath = params.filter((p) => p.in === "path");
-      request = inPath.length ? `${body} & ${paramType(inPath)}` : body;
+      request = params.length ? `${body.endsWith("| null") ? `(${body})` : body} & ${paramType(params)}` : body;
     } else request = params.length ? paramType(params) : "undefined";
 
     const codes = sortedKeys(op.responses).filter((c) => /^2(\d\d|XX)$/.test(c));

@@ -94,7 +94,7 @@ test("unsupported constructs are refused, every one with its place", () => {
     components: {
       schemas: {
         A: { oneOf: [{ type: "string" }, { type: "integer" }] },
-        B: { type: "object", properties: { m: { type: "object", additionalProperties: { type: "string" } } } },
+        B: { type: "object", properties: { m: { type: "object", properties: { a: {} }, additionalProperties: { type: "string" } } } },
         C: { allOf: [{ $ref: "#/components/schemas/A" }] },
         D: { $ref: "https://example.com/x.json" },
         E: { type: "file" },
@@ -111,7 +111,7 @@ test("unsupported constructs are refused, every one with its place", () => {
     const all = e.problems.join("\n");
     for (const needle of [
       "components.schemas.A: `oneOf` is not supported",
-      "components.schemas.B.properties.m: a schema-valued `additionalProperties` is not supported",
+      "components.schemas.B.properties.m: a schema-valued `additionalProperties` is not supported beside `properties`",
       "components.schemas.C: `allOf` is not supported",
       'components.schemas.D: $ref "https://example.com/x.json" does not name a schema',
       'components.schemas.E: type "file" is not supported',

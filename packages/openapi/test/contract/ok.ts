@@ -19,6 +19,7 @@ export async function use(): Promise<void> {
   const page: User[] = await api.call("listUsers", { limit: 10 });
   const created: User = await api.call("createUser", { email: "a@b.c", role: "admin" });
   const gone: void = await api.call("deleteUser", { id: "7" });
+  await api.call("changeItem", { name: "a", dry_run: true, size: null, owner: "admin", labels: { env: "prod" } });
   void [id, role, name, n, all, page, created, gone];
 }
 

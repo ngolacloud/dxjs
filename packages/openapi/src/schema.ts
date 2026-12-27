@@ -3,7 +3,9 @@
 // client-side validation mirrors the server's OpenAPI request schema. Scope: the
 // object's own properties (one level), `required`, type, `format: email`,
 // `format: int64|uint64` (a decimal string, exact past 2^53), `pattern`,
-// min/maxLength, minimum/maximum, `enum`, and `$ref` into components.schemas.
+// min/maxLength, minimum/maximum, `enum`, `$ref` into components.schemas, and `anyOf`
+// of one schema and `null` (#89). What is inside an object or a map, and a code with
+// each failure, are in ./deep.ts, an entry of its own (ADR 0031).
 
 export type JsonType = "object" | "string" | "number" | "integer" | "boolean" | "array" | "null";
 
@@ -20,6 +22,8 @@ export interface JsonSchema {
   minimum?: number;
   maximum?: number;
   nullable?: boolean;
+  anyOf?: JsonSchema[];
+  additionalProperties?: boolean | JsonSchema;
   $ref?: string;
 }
 
@@ -31,7 +35,8 @@ export type SchemaValidator = (values: Record<string, unknown>) => Record<string
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** A `pattern` the client will not run, and why (ADR 0020). */
+/** A `pattern` the client will not run, and why (ADR 0020); or, with an empty
+ *  `pattern`, a name that is both a parameter and a body field (#95). */
 export interface ContractProblem {
   /** The operation it belongs to, when known (set by `openapi()`). */
   operation?: string;
@@ -122,31 +127,36 @@ function safePattern(src: string): RegExp | null {
   return re;
 }
 
-function deref(s: JsonSchema, resolve: Resolver, depth = 0): JsonSchema {
-  if (s.$ref && depth < 10) {
-    const target = resolve(s.$ref);
-    if (target) return deref(target, resolve, depth + 1);
-  }
-  return s;
+/** Follow `$ref`, and read `{ anyOf: [T, { type: "null" }] }`, in either order, as a
+ *  nullable `T`. Any other `anyOf` is left as it is: not checked. */
+export function deref(s: JsonSchema, resolve: Resolver, depth = 0): JsonSchema {
+  if (depth > 9) return s;
+  const target = s.$ref && resolve(s.$ref);
+  if (target) return deref(target, resolve, depth + 1);
+  const [a, b, more] = s.anyOf ?? [];
+  const some = b && !more && (a!.type === "null" ? b : b.type === "null" && a);
+  return some ? { ...deref(some, resolve, depth + 1), nullable: true } : s;
 }
 
+const kindOf = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
+
 function matchesType(ty: JsonType, value: unknown): boolean {
-  switch (ty) {
-    case "string": return typeof value === "string";
-    case "number": return typeof value === "number" && Number.isFinite(value);
-    case "integer": return typeof value === "bigint" || (typeof value === "number" && Number.isInteger(value));
-    case "boolean": return typeof value === "boolean";
-    case "array": return Array.isArray(value);
-    case "null": return value === null;
-    case "object": return typeof value === "object" && value !== null && !Array.isArray(value);
-    default: return true;
-  }
+  if (ty === "integer") return typeof value === "bigint" || Number.isInteger(value);
+  if (ty === "number") return Number.isFinite(value);
+  return kindOf(value) === ty || !/^(string|boolean|array|null|object)$/.test(ty); // an unknown type is not checked
 }
 
 const INT = /^-?\d+$/;
 
+const typesOf = (s: JsonSchema): JsonType[] => ([] as JsonType[]).concat(s.type ?? []);
+
+/** Whether a property has nothing in it. `null` is a value where the schema has it. */
+export function isMissing(s: JsonSchema, value: unknown): boolean {
+  return value == null ? value === undefined || !(s.nullable || typesOf(s).includes("null")) : value === "";
+}
+
 /** First validation error for one value against one schema, or null if valid. */
-function checkValue(schema: JsonSchema, value: unknown): string | null {
+export function checkValue(schema: JsonSchema, value: unknown): string | null {
   // An int64 travels as a decimal string: the only JSON form that keeps every
   // digit (T-07, ADR 0026). It is checked as a BigInt, whose comparison with the
   // schema's numeric bounds is exact past 2^53. A JS number past 2^53 has already
@@ -156,7 +166,7 @@ function checkValue(schema: JsonSchema, value: unknown): string | null {
     if (typeof value === "string" && INT.test(value) && !(u64 && value[0] === "-")) value = BigInt(value);
     else if (typeof value === "number" && !Number.isSafeInteger(value)) return "exceeds 2^53: send it as a string";
   }
-  const types = Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : [];
+  const types = typesOf(schema);
   if (types.length && !types.some((t) => matchesType(t, value))) {
     return `must be ${types.join(" or ")}`;
   }
@@ -187,26 +197,19 @@ export function compileValidator(
   report: (problem: ContractProblem) => void = () => {},
 ): SchemaValidator {
   const root = deref(schema, resolve);
-  const props = root.properties ?? {};
-  const required = new Set(root.required ?? []);
-  for (const field of Object.keys(props)) {
-    const pattern = deref(props[field]!, resolve).pattern;
-    const reason = pattern == null ? null : unsupportedPattern(pattern);
-    if (reason) report({ field, pattern: pattern!, reason });
-  }
+  const props = Object.entries(root.properties ?? {}).map(([field, p]) => {
+    const s = deref(p, resolve);
+    const reason = s.pattern == null ? null : unsupportedPattern(s.pattern);
+    if (reason) report({ field, pattern: s.pattern!, reason });
+    return [field, s] as const;
+  });
   return (values) => {
     const errors: Record<string, string> = {};
-    const v = values ?? {};
-    for (const key of Object.keys(props)) {
-      const sub = deref(props[key]!, resolve);
-      const val = (v as Record<string, unknown>)[key];
-      const missing = val === undefined || val === null || val === "";
-      if (required.has(key) && missing) {
-        errors[key] = "is required";
-        continue;
-      }
-      if (missing) continue; // optional + empty → fine
-      const msg = checkValue(sub, val);
+    for (const [key, s] of props) {
+      const val = values?.[key];
+      const msg = !isMissing(s, val)
+        ? val !== null && checkValue(s, val)
+        : root.required?.includes(key) && "is required"; // optional + empty → fine
       if (msg) errors[key] = msg;
     }
     return errors;

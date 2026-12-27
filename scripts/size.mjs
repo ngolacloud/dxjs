@@ -150,6 +150,7 @@ let failed = 0;
 // carry them: measured + ~30%, rounded up to 256 B. Each counts what it imports from
 // its own package, because that is what an app that uses only it pays.
 const SUBPATHS = [
+  { name: "@dxjs/openapi/deep", entry: "packages/openapi/src/deep.ts", budget: 2560 }, // ADR 0031
   { name: "@dxjs/transport/live-source", entry: "packages/transport/src/live-source.ts", budget: 4352 }, // ADR 0029
   { name: "@dxjs/transport/channel", entry: "packages/transport/src/channel.ts", budget: 1792 }, // ADR 0030
 ];

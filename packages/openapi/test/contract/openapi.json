@@ -25,10 +25,29 @@
           "email": { "type": "string" },
           "role": { "$ref": "#/components/schemas/Role" }
         }
+      },
+      "ItemChange": {
+        "type": "object",
+        "properties": {
+          "size": { "anyOf": [{ "type": "string" }, { "type": "null" }], "description": "null clears it" },
+          "owner": { "anyOf": [{ "type": "null", "description": "nobody" }, { "$ref": "#/components/schemas/Role" }] },
+          "labels": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
       }
     }
   },
   "paths": {
+    "/items/{name}": {
+      "patch": {
+        "operationId": "changeItem",
+        "parameters": [
+          { "name": "name", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "dry_run", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemChange" } } } },
+        "responses": { "202": { "description": "accepted" } }
+      }
+    },
     "/users/{id}": {
       "get": {
         "operationId": "getUser",
