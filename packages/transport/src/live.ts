@@ -51,14 +51,10 @@ export function liveSignal<Req, Res>(
   // restart goes straight to `connecting` (no `closed` flash between requests).
   const halt = (): void => {
     gen++;
-    if (controller) {
-      controller.abort();
-      controller = null;
-    }
-    if (timer !== null) {
-      clearInterval(timer);
-      timer = null;
-    }
+    controller?.abort();
+    controller = null;
+    if (timer !== null) clearInterval(timer);
+    timer = null;
   };
 
   const stop = (): void => {

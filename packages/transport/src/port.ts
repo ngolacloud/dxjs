@@ -14,6 +14,30 @@ export type MethodKind = "unary" | "serverStream";
 /** A credential: a bearer string, or a provider called per request. */
 export type AuthToken = string | (() => string | null | undefined);
 
+/** Resolve a static or lazy credential to a non-empty string, else undefined. */
+export function resolveAuth(auth: AuthToken | undefined): string | undefined {
+  return (typeof auth === "function" ? auth() : auth) || undefined;
+}
+
+/** The capabilities of a text stream over the network (SSE, WebSocket). */
+export const STREAM_ONLY: TransportCaps = { serverStream: true, bidi: false, binary: false, inProcess: false };
+
+/** The `unary` of an adapter that only streams. */
+export function streamOnly(name: string): () => never {
+  return () => {
+    throw transportError("unimplemented", name + " is stream-only; compose with restAdapter for unary");
+  };
+}
+
+/** `text` as JSON; `bad` when it is not JSON, `empty` when there is nothing. */
+export function parseJson(text: string, bad: unknown, empty: unknown = bad): unknown {
+  try {
+    return text ? JSON.parse(text) : empty;
+  } catch {
+    return bad;
+  }
+}
+
 /** An IDL-neutral method description. A codegen (OpenAPI/protobuf/WSDL/registry)
  *  produces these; adapters read `wire` to map to their protocol. The app never
  *  reads `wire`. */
@@ -48,6 +72,21 @@ export interface CallCtx {
   idempotencyKey?: string;
   /** Per-call timeout in ms. */
   timeoutMs?: number;
+  /** Called with the status and headers of a successful answer, before the call
+   *  resolves: the `Location` of a 202, `Date`, `Deprecation`. A refusal carries its
+   *  status in the error instead. An adapter with no HTTP answer ignores it. Across
+   *  origins a browser shows only the headers in `Access-Control-Expose-Headers`. */
+  onResponse?: (res: ResponseInfo) => void;
+  /** Stream: resume after this event id, kept from an earlier `onEventId` (SSE). */
+  lastEventId?: string;
+  /** Stream: called with each event's `id`, just before that event is yielded (SSE). */
+  onEventId?: (id: string) => void;
+}
+
+/** What `onResponse` receives. */
+export interface ResponseInfo {
+  status: number;
+  headers: Headers;
 }
 
 /** What an adapter is able to do (for capability negotiation). */

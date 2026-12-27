@@ -23,6 +23,11 @@
 // cap) and we give up after a ceiling of attempts. A successful `open` resets the
 // counter, so a later blip starts the backoff afresh. The pending wait is
 // cancellable: closing the source (idle or explicit) kills it at once.
+//
+// Refusal or outage: a browser never tells the page the HTTP status of an
+// EventSource, so this primitive CANNOT tell a 401 from a server that is down. Both
+// end as `failed`, with no cause. When that matters, use `createFetchLiveSource`
+// (`@dxjs/transport/live-source`): the same API over fetch, with `error()` (#93).
 
 import { signal, onCleanup, untrack, type Accessor, type LiveStatus } from "@dxjs/core";
 
@@ -62,7 +67,8 @@ export interface LiveSource {
   close(): void;
   /** State of the shared connection (ADR 0025): `closed` while no topic needs it,
    *  `connecting` → `connected`, `reconnecting` while the browser or the backoff
-   *  retries, `failed` once `maxReconnectAttempts` is spent. */
+   *  retries, `failed` once `maxReconnectAttempts` is spent — after an outage and
+   *  after a refusal alike: an EventSource does not say which (see the header). */
   status: Accessor<LiveStatus>;
 }
 
@@ -139,13 +145,15 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
 
   const ensure = (): EventSource => (es ||= connect());
 
-  // Stop a pending reconnect and forget accumulated failures — used when the
-  // source goes idle or is closed, so a cancelled wait never fires late.
-  const stopReconnect = (): void => {
+  // Close the connection, stop a pending reconnect and forget accumulated failures —
+  // used when the source goes idle or is closed, so a cancelled wait never fires late.
+  const stop = (): void => {
     cancelReconnect?.();
     cancelReconnect = null;
     reconnectAttempts = 0;
     set("closed");
+    es?.close();
+    es = null;
   };
 
   return {
@@ -177,22 +185,12 @@ export function createLiveSource(url: string, config: LiveSourceConfig = {}): Li
         const i = bindings.findIndex((b) => b.handler === handler);
         if (i >= 0) bindings.splice(i, 1);
         topicCount--;
-        if (topicCount <= 0) {
-          stopReconnect();
-          if (es) {
-            es.close();
-            es = null;
-          }
-        }
+        if (topicCount <= 0) stop();
       });
       return () => s();
     },
     close(): void {
-      stopReconnect();
-      if (es) {
-        es.close();
-        es = null;
-      }
+      stop();
       topicCount = 0;
       bindings.length = 0;
     },
