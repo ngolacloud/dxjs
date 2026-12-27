@@ -15,6 +15,10 @@ export type Component<P = Record<string, never>> = (props: P) => TemplateResult 
 
 type MountCb = () => void | (() => void);
 let currentMounts: MountCb[] | null = null;
+const runMount = (cb: MountCb): void => {
+  const c = cb();
+  if (typeof c === "function") onCleanup(c);
+};
 
 /** Identity helper that types a function as a dxjs component. */
 export function component<P>(fn: Component<P>): Component<P> {
@@ -27,10 +31,7 @@ export function component<P>(fn: Component<P>): Component<P> {
  */
 export function onMount(fn: MountCb): void {
   if (currentMounts) currentMounts.push(fn);
-  else {
-    const c = fn();
-    if (typeof c === "function") onCleanup(c);
-  }
+  else runMount(fn);
 }
 
 /** Mount a component into `host`. Returns a disposer (idempotent). */
@@ -47,10 +48,7 @@ export function mount<P>(comp: Component<P>, host: Element, props: P): () => voi
     }
     const disposeView = render(view, host);
     onCleanup(disposeView);
-    for (const cb of collected) {
-      const c = cb();
-      if (typeof c === "function") onCleanup(c);
-    }
+    collected.forEach(runMount);
     return dispose;
   });
 }
