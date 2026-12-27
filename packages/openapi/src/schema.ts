@@ -68,62 +68,27 @@ export function unsupportedPattern(src: string): string | null {
   } catch {
     return "does not compile";
   }
+  // An escape or a class is one atom, whatever is in it, except a backreference, which
+  // stays. In JavaScript `[]` and `[^]` are whole classes: a `]` right after the opening
+  // ends it.
+  const flat = src.replace(/\\[^1-9k]|\[(\\[^]|[^\]\\])*\]/g, "a");
+  if (flat.includes("\\")) return "uses a backreference";
+  if (/\(\?<?[=!]/.test(flat)) return "uses a lookaround";
   let unbounded = 0;
-  let prev = 0; // what a quantifier would apply to: 0 nothing, 1 an atom, 2 a group
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
-    if (c === "\\") {
-      if (/[1-9k]/.test(src[i + 1] ?? "")) return "uses a backreference";
-      i++;
-      prev = 1;
-      continue;
-    }
-    if (c === "[") {
-      i++;
-      if (src[i] === "^") i++;
-      if (src[i] === "]") i++;
-      for (; i < src.length && src[i] !== "]"; i++) if (src[i] === "\\") i++;
-      prev = 1;
-      continue;
-    }
-    if (c === "(") {
-      if (/^\(\?<?[=!]/.test(src.slice(i, i + 4))) return "uses a lookaround";
-      prev = 0;
-      continue;
-    }
-    if (c === ")") {
-      prev = 2;
-      continue;
-    }
-    let max = -1; // the quantifier's upper bound; -1: c is not a quantifier
-    if (c === "?") max = 1;
-    else if (c === "*" || c === "+") max = Infinity;
-    else if (c === "{") {
-      const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i));
-      if (m) {
-        max = m[2] === undefined ? Number(m[1]) : m[3] ? Number(m[3]) : Infinity;
-        i += m[0].length - 1;
-      }
-    }
-    if (max < 0 || prev === 0) {
-      prev = c === "|" || c === "^" || c === "$" ? 0 : 1;
-      continue;
-    }
-    if (src[i + 1] === "?") i++; // lazy: same bound
-    if (prev === 2 && max > 1) return "repeats a group (only ? may follow a group)";
+  // Every quantifier, with the `)` of the group it repeats. The `?` of `(?:` is not one.
+  for (const [q, group, from, comma, to] of flat.replace(/\(\?/g, "(").matchAll(/(\))?(?:[*+?]|\{(\d+)(,?)(\d*)\})\??/g)) {
+    const max = Number(to || (from && !comma ? from : q[group ? 1 : 0] === "?" ? 1 : Infinity));
+    if (group && max > 1) return "repeats a group (only ? may)";
     if (max > BIG_BOUND && ++unbounded > MAX_UNBOUNDED) return `has more than ${MAX_UNBOUNDED} unbounded repetitions`;
-    prev = 0;
   }
   return null;
 }
 
-const reCache = new Map<string, RegExp | null>();
-function safePattern(src: string): RegExp | null {
-  const hit = reCache.get(src);
-  if (hit !== undefined) return hit;
-  const re = unsupportedPattern(src) ? null : new RegExp(src);
-  if (reCache.size >= 256) reCache.clear(); // bounded: patterns come from data (N5)
-  reCache.set(src, re);
+// Kept for as long as the schema it is in: patterns come from data (N5).
+const compiled = new WeakMap<JsonSchema, RegExp | null>();
+function safePattern(schema: JsonSchema, src: string): RegExp | null {
+  let re = compiled.get(schema);
+  if (re === undefined) compiled.set(schema, (re = unsupportedPattern(src) ? null : new RegExp(src)));
   return re;
 }
 
@@ -131,29 +96,37 @@ function safePattern(src: string): RegExp | null {
  *  nullable `T`. Any other `anyOf` is left as it is: not checked. */
 export function deref(s: JsonSchema, resolve: Resolver, depth = 0): JsonSchema {
   if (depth > 9) return s;
-  const target = s.$ref && resolve(s.$ref);
+  const target = resolve(s.$ref ?? "");
   if (target) return deref(target, resolve, depth + 1);
-  const [a, b, more] = s.anyOf ?? [];
-  const some = b && !more && (a!.type === "null" ? b : b.type === "null" && a);
-  return some ? { ...deref(some, resolve, depth + 1), nullable: true } : s;
+  const some = (s.anyOf ?? []).filter((a) => a.type !== "null");
+  return some.length === 1 && s.anyOf![1] ? { ...deref(some[0]!, resolve, depth + 1), nullable: true } : s;
 }
-
-const kindOf = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
 
 function matchesType(ty: JsonType, value: unknown): boolean {
-  if (ty === "integer") return typeof value === "bigint" || Number.isInteger(value);
-  if (ty === "number") return Number.isFinite(value);
-  return kindOf(value) === ty || !/^(string|boolean|array|null|object)$/.test(ty); // an unknown type is not checked
+  const list = Array.isArray(value);
+  const known: Record<string, boolean> = {
+    string: false,
+    boolean: false,
+    object: false,
+    array: list,
+    null: value === null,
+    [value === null || list ? "" : typeof value]: true,
+    // After it: NaN is a number to `typeof`, and not to JSON.
+    number: Number.isFinite(value),
+    integer: typeof value === "bigint" || Number.isInteger(value),
+  };
+  return known[ty] ?? true; // an unknown type is not checked
 }
-
-const INT = /^-?\d+$/;
 
 const typesOf = (s: JsonSchema): JsonType[] => ([] as JsonType[]).concat(s.type ?? []);
 
 /** Whether a property has nothing in it. `null` is a value where the schema has it. */
 export function isMissing(s: JsonSchema, value: unknown): boolean {
-  return value == null ? value === undefined || !(s.nullable || typesOf(s).includes("null")) : value === "";
+  return value === null ? !s.nullable && !typesOf(s).includes("null") : value === undefined || value === "";
 }
+
+const bounds = (n: number, min: number | undefined, max: number | undefined, least: string, most: string, unit: string): string | false =>
+  min != null && n < min ? `must be ${least}${min}${unit}` : max != null && n > max && `must be ${most}${max}${unit}`;
 
 /** First validation error for one value against one schema, or null if valid. */
 export function checkValue(schema: JsonSchema, value: unknown): string | null {
@@ -161,9 +134,9 @@ export function checkValue(schema: JsonSchema, value: unknown): string | null {
   // digit (T-07, ADR 0026). It is checked as a BigInt, whose comparison with the
   // schema's numeric bounds is exact past 2^53. A JS number past 2^53 has already
   // lost digits, so it is refused rather than passed as valid.
-  const u64 = schema.format === "uint64";
-  if (u64 || schema.format === "int64") {
-    if (typeof value === "string" && INT.test(value) && !(u64 && value[0] === "-")) value = BigInt(value);
+  const int = /^(u?)int64$/.exec(schema.format!);
+  if (int) {
+    if (typeof value === "string" && (int[1] ? /^\d+$/ : /^-?\d+$/).test(value)) value = BigInt(value);
     else if (typeof value === "number" && !Number.isSafeInteger(value)) return "exceeds 2^53: send it as a string";
   }
   const types = typesOf(schema);
@@ -171,21 +144,19 @@ export function checkValue(schema: JsonSchema, value: unknown): string | null {
     return `must be ${types.join(" or ")}`;
   }
   if (typeof value === "string") {
-    if (schema.minLength != null && value.length < schema.minLength) return `must be at least ${schema.minLength} characters`;
-    if (schema.maxLength != null && value.length > schema.maxLength) return `must be at most ${schema.maxLength} characters`;
+    const size = bounds(value.length, schema.minLength, schema.maxLength, "at least ", "at most ", " characters");
+    if (size) return size;
     if (schema.format === "email" && !EMAIL.test(value)) return "must be a valid email";
     if (schema.pattern) {
-      const re = safePattern(schema.pattern);
+      const re = safePattern(schema, schema.pattern);
       // Skip oversized inputs: even a linear pattern over a huge string is a DoS;
       // the server revalidates authoritatively.
       if (re && value.length <= MAX_PATTERN_INPUT && !re.test(value)) return "has an invalid format";
     }
   }
-  if (typeof value === "number" || typeof value === "bigint") {
-    if (schema.minimum != null && value < schema.minimum) return `must be ≥ ${schema.minimum}`;
-    if (schema.maximum != null && value > schema.maximum) return `must be ≤ ${schema.maximum}`;
-  }
-  if (schema.enum && !schema.enum.includes(value)) return `must be one of: ${schema.enum.join(", ")}`;
+  const size = (typeof value === "number" || typeof value === "bigint") && bounds(value as number, schema.minimum, schema.maximum, "≥ ", "≤ ", "");
+  if (size) return size;
+  if (schema.enum?.includes(value) === false) return `must be one of: ${schema.enum.join(", ")}`;
   return null;
 }
 
@@ -199,17 +170,18 @@ export function compileValidator(
   const root = deref(schema, resolve);
   const props = Object.entries(root.properties ?? {}).map(([field, p]) => {
     const s = deref(p, resolve);
-    const reason = s.pattern == null ? null : unsupportedPattern(s.pattern);
-    if (reason) report({ field, pattern: s.pattern!, reason });
+    const { pattern } = s;
+    const reason = pattern && unsupportedPattern(pattern);
+    if (reason) report({ field, pattern, reason });
     return [field, s] as const;
   });
   return (values) => {
     const errors: Record<string, string> = {};
     for (const [key, s] of props) {
       const val = values?.[key];
-      const msg = !isMissing(s, val)
-        ? val !== null && checkValue(s, val)
-        : root.required?.includes(key) && "is required"; // optional + empty → fine
+      const msg = isMissing(s, val)
+        ? root.required?.includes(key) && "is required" // optional + empty → fine
+        : val !== null && checkValue(s, val);
       if (msg) errors[key] = msg;
     }
     return errors;

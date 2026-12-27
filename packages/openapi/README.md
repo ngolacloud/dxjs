@@ -41,8 +41,38 @@ authority. It is never dropped silently either:
 const api = openapi(doc);
 api.problems;                      // [{ operation, field, pattern, reason }]
 openapi(doc, { strict: true });    // throws ContractError instead of warning
-unsupportedPattern("(a|a)*$");     // "repeats a group (only ? may follow a group)"
+unsupportedPattern("(a|a)*$");     // "repeats a group (only ? may)"
 ```
+
+## Inside objects: `@dxjs/openapi/deep`
+
+The validators above check the fields of the request, one level. Turn on the deep one to
+check what is inside them, `$ref`s and maps included, to 8 levels
+([ADR 0031](../../docs/adr/0031-deep-validation-and-wider-shapes.md)):
+
+```ts
+import { deepValidator, compileDeep } from "@dxjs/openapi/deep";
+
+const api = openapiClient(doc, transport, {
+  compile: deepValidator({
+    // Optional: the text of a failure, in your language.
+    message: (f) => (f.code === "required" ? "é obrigatório" : f.code === "minimum" ? `mínimo ${f.expected}` : undefined),
+  }),
+});
+api.validator("createVm")(values); // { "spec.size": "é obrigatório" }, for createForm
+
+compileDeep(schema, resolveRef).failures(values);
+// [{ path: "spec.size", code: "enum", expected: ["small", "large"], message: "must be one of: small, large" }]
+```
+
+`code` is the JSON Schema keyword. The items of an array are not checked; the server
+stays the authority.
+
+## Where a parameter goes
+
+Where the document says, once: a path parameter fills the path, an `in: query` one goes in
+the query of any verb, and the rest is the body (or the query, for a GET or a DELETE). A
+body field with the name of a parameter is sent in both places and listed in `problems`.
 
 ## Typed calls: `dxcontract`
 
@@ -63,6 +93,8 @@ const user = await api.call("getUser", { id: "7" });  // typed request and respo
 ```
 
 The generator types exactly the schema subset the client validates and refuses
-anything else (`oneOf`, `allOf`, a schema-valued `additionalProperties`, an
-external `$ref`, …), listing every place. An `int64` is a `string`: it travels as
+anything else (`oneOf`, `allOf`, an external `$ref`, …), listing every place. Two
+shapes are read in one form only: `anyOf` of one schema and `{ "type": "null" }` is
+`T | null`, and an object with a schema in `additionalProperties` and no `properties`
+is `Record<string, T>`. An `int64` is a `string`: it travels as
 a decimal string ([ADR 0026](../../docs/adr/0026-int64-as-decimal-string.md)).

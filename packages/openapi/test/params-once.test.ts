@@ -89,7 +89,7 @@ test("#95: a body field with a parameter's name is sent in both places, and repo
     await api.call("put", { name: "a", size: "s" });
     assert.deepEqual(sent, [["PUT", "/items/a", { name: "a", size: "s" }]]);
     assert.deepEqual(api.problems.map((p) => [p.operation, p.field]), [["put", "name"]]);
-    assert.match(said[0]!, /put\.name: is a parameter and a body field/);
+    assert.match(said[0]!, /put\.name: is a parameter too/);
   } finally {
     console.warn = warn;
   }

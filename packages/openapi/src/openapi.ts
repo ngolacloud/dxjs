@@ -14,8 +14,8 @@ export class ContractError extends Error {
       "openapi: unsupported constructs — " +
         problems.map((p) => `${p.operation}.${p.field}: ${p.pattern && `pattern ${JSON.stringify(p.pattern)} `}${p.reason}`).join("; "),
     );
-    this.name = "ContractError";
     this.problems = problems;
+    this.name = "ContractError";
   }
 }
 
@@ -42,56 +42,17 @@ interface Operation {
   requestBody?: { content?: Record<string, { schema?: JsonSchema }> };
 }
 
-const VERBS = ["get", "post", "put", "patch", "delete", "head", "options"] as const;
-
-function makeResolver(doc: OpenApiDocument): Resolver {
-  const schemas = doc.components?.schemas ?? {};
-  return (ref) => {
-    const m = /^#\/components\/schemas\/(.+)$/.exec(ref);
-    return m ? schemas[m[1]!] : undefined;
-  };
-}
+const VERBS = "get post put patch delete head options".split(" ");
 
 /** operationId, or a synthesized "<verb><PathSegments>" fallback. Shared with
  *  the codegen, so the generated names are the ones the client answers to. */
 export function operationId(verb: string, path: string, op: Operation): string {
-  if (op.operationId) return op.operationId;
-  const seg = path
-    .replace(/[{}]/g, "")
-    .split("/")
-    .filter(Boolean)
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-    .join("");
-  return verb + seg;
-}
-
-/** A literal path, or a function that substitutes {params} from the request. */
-function pathValue(template: string): string | ((req: unknown) => string) {
-  if (!template.includes("{")) return template;
-  return (req) =>
-    template.replace(/\{([^{}]+)\}/g, (_, k: string) =>
-      encodeURIComponent(String((req as Record<string, unknown> | undefined)?.[k] ?? "")),
-    );
+  return op.operationId || verb + `/${path.replace(/[{}]/g, "")}`.replace(/\/+(.?)/g, (_, first: string) => first.toUpperCase());
 }
 
 /** The part of a request whose names pass `keep`. */
 const only = (req: unknown, keep: (name: string) => unknown): Record<string, unknown> =>
   Object.fromEntries(Object.entries(req ?? {}).filter(([k]) => keep(k)));
-
-function bodySchema(op: Operation): JsonSchema | undefined {
-  const content = op.requestBody?.content;
-  if (!content) return undefined;
-  return content["application/json"]?.schema ?? Object.values(content)[0]?.schema;
-}
-
-/** Build an object schema from required/typed query+path parameters. */
-function paramSchema(op: Operation): JsonSchema {
-  const params = (op.parameters ?? []).filter((p) => p.in === "query" || p.in === "path");
-  return {
-    properties: Object.fromEntries(params.map((p) => [p.name, p.schema ?? { type: "string" }])),
-    required: params.filter((p) => p.required).map((p) => p.name),
-  };
-}
 
 export interface OpenApiResult {
   /** Descriptors keyed by operationId. */
@@ -105,8 +66,8 @@ export interface OpenApiResult {
 }
 
 /** Parse an OpenAPI 3 document into descriptors + validators. */
-export function openapi(doc: OpenApiDocument, options: OpenApiOptions = {}): OpenApiResult {
-  const resolve = makeResolver(doc);
+export function openapi(doc: OpenApiDocument, { strict, compile = compileValidator }: OpenApiOptions = {}): OpenApiResult {
+  const resolve: Resolver = (ref) => doc.components?.schemas?.[/^#\/components\/schemas\/(.+)/.exec(ref)?.[1] ?? ""];
   const problems: ContractProblem[] = [];
   const methods: Record<string, MethodDescriptor> = {};
   const validators: Record<string, SchemaValidator> = {};
@@ -114,43 +75,52 @@ export function openapi(doc: OpenApiDocument, options: OpenApiOptions = {}): Ope
   for (const [path, item] of Object.entries(doc.paths ?? {})) {
     for (const verb of VERBS) {
       const op = (item as Record<string, Operation | undefined>)[verb];
-      if (!op || typeof op !== "object") continue;
+      if (!op) continue;
       const id = operationId(verb, path, op);
-      const service = op.tags?.[0] ?? path.split("/").filter(Boolean)[0] ?? "api";
       const report = (p: ContractProblem): void => void problems.push({ ...p, operation: id });
       const hasBody = /^p/.test(verb); // post, put, patch
-      const body = hasBody ? bodySchema(op) : undefined;
+      const content = op.requestBody?.content ?? {};
+      const body = hasBody ? (content["application/json"] ?? Object.values(content)[0])?.schema : undefined;
       // The document says where each parameter goes, and it goes there, once (#95).
-      const inPath = path.match(/[^{}]+(?=\})/g) ?? ([] as string[]);
-      const inQuery = (op.parameters ?? []).filter((p) => p.in === "query").map((p) => p.name);
-      const params = [...inPath, ...inQuery];
+      const inPath = path.match(/[^{}]+(?=})/g) ?? ([] as string[]);
+      // "query" and "path", not "header" nor "cookie".
+      const declared = (op.parameters ?? []).filter((p) => /^[qp]/.test(p.in));
+      const inQuery = declared.filter((p) => p.in === "query").map((p) => p.name);
+      const params = inPath.concat(inQuery);
+      const apart = hasBody ? inQuery : inPath;
       // A body field with a parameter's name: one value fills both, as a body that
       // repeats the name of its resource expects. It may not be what was meant: say so.
-      const fields = (body && deref(body, resolve).properties) ?? {};
-      for (const field of params) if (fields[field]) report({ field, pattern: "", reason: "is a parameter and a body field, sent as one value" });
+      const fields = deref(body ?? {}, resolve).properties ?? {};
+      for (const field of params) if (fields[field]) report({ field, pattern: "", reason: "is a parameter too" });
       methods[id] = method({
         id,
-        service,
+        service: op.tags?.[0] ?? /[^/]+/.exec(path)?.[0] ?? "api",
         method: id,
         wire: {
           http: {
+            path: inPath.length ? (req: unknown) => path.replace(/{([^{}]+)}/g, (_, k: string) => encodeURIComponent(String((req as Record<string, unknown> | undefined)?.[k] ?? ""))) : path,
+            // With a body, the query is what the document puts there; without, all but the path.
             method: verb.toUpperCase(),
-            path: pathValue(path),
-            query: (hasBody ? inQuery : inPath).length ? (req: unknown) => only(req, (k) => (hasBody ? inQuery.includes(k) : !inPath.includes(k))) : !hasBody,
+            query: apart.length ? (req: unknown) => only(req, (k) => apart.includes(k) === hasBody) : !hasBody,
             body: params.length && ((req: unknown) => {
               const rest = only(req, (k) => fields[k] || !params.includes(k));
               return op.requestBody || Object.keys(rest).length ? rest : undefined;
             }),
           },
         },
-        idempotent: !/^(post|patch)$/.test(verb),
+        idempotent: !/^p[oa]/.test(verb),
       });
-      validators[id] = (options.compile ?? compileValidator)(body ?? paramSchema(op), resolve, report);
+      // With no body to check, the parameters are the request.
+      const request = {
+        properties: Object.fromEntries(declared.map((p) => [p.name, p.schema ?? { type: "string" as const }])),
+        required: declared.filter((p) => p.required).map((p) => p.name),
+      };
+      validators[id] = compile(body ?? request, resolve, report);
     }
   }
   if (problems.length) {
     const err = new ContractError(problems);
-    if (options.strict) throw err;
+    if (strict) throw err;
     console.warn(err.message);
   }
 
