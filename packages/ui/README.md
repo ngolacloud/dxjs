@@ -24,6 +24,31 @@ dataTable({
 });
 ```
 
+## Beside an application that already has `dx-` classes
+
+`ui.css` styles the whole page. If your application has a `.dx-btn` of its own, load
+`ui.scoped.css` instead and put the kit in an element with the class `dxjs-root`:
+
+```html
+<link rel="stylesheet" href="/app.css" />
+<link rel="stylesheet" href="/ui.scoped.css" />
+…
+<div class="dxjs-root" id="new-part"></div>
+```
+
+Outside that element nothing changes; inside, your rules for the same names do not reach
+the kit. Re-point its tokens on `.dxjs-root`, where you would use `:root`.
+[ADR 0034](../../docs/adr/0034-the-kit-inside-one-element.md) has the limits.
+
+If you only need your rules to win, the normal file in a layer is enough:
+`@import url("/ui.css") layer(dxjs);`.
+
+## Re-pointing the accent
+
+A fill and the text on it are two tokens. When you change one, change the other:
+`--dx-accent` with `--dx-accent-ink`, `--dx-neg` with `--dx-neg-ink`, `--dx-primary` with
+`--dx-primary-ink`.
+
 ## Translating the kit
 
 Every user-facing string the kit renders — visible text, `aria-label`, `title`,
