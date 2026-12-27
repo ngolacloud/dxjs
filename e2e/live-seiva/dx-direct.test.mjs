@@ -1,7 +1,7 @@
 // Cutover proof (ADR 0016): the Seiva backend serves the dxjs console ITSELF at
 // /admin/dx (vendored bundle), so there is no proxy — the browser loads /admin/dx
 // under Seiva's own admin_dx_csp (script-src 'self'; connect-src 'self'), the
-// dxjs app fetches the real same-origin /admin/registry.json + /openapi.json, and
+// dxjs app fetches the real same-origin /admin/registry.json + /admin/openapi.json, and
 // the authorized `accounts` resource renders. Zero CSP violations / page errors.
 //
 // Local/on-demand (NOT CI): needs seiva/target/debug/admin-e2e (built with

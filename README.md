@@ -53,7 +53,7 @@ rendering, component model, transport REST/gRPC/SSE, SSR/edge, security, build).
 
 `@dxjs/core` also ships **`createContext`/`provide`/`inject`** (DI by construction scope) and **`onError`** (error boundaries over the owner tree) — see `docs/parity/react-parity.md`.
 
-An example admin UI that reproduces the Seiva Console Admin on dxjs lives in [`examples/seiva-console`](examples/seiva-console) (CSP-clean; consumes `/admin/registry.json` + `/openapi.json`).
+An example admin UI that reproduces the Seiva Console Admin on dxjs lives in [`examples/seiva-console`](examples/seiva-console) (CSP-clean; consumes `/admin/registry.json` + `/admin/openapi.json`).
 
 **Real bundle sizes** (esbuild min+gzip): core 1.0 KB · dom 1.2 KB · component 1.1 KB · server 0.7 KB. A full reactive app (core+dom+component) is **~2.8 KB gzip** — vs ~45 KB for React+ReactDOM.
 

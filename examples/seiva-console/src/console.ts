@@ -4,8 +4,8 @@
 // Parity with seiva/crates/seiva-console-admin/src/lib.rs (ADMIN_JS):
 //   - a bearer-token input whose `change` reloads the console (so entering a
 //     token reveals the resources the caller is authorized to see);
-//   - it fetches /admin/registry.json (with the token) and /openapi.json, then
-//     for each registered resource renders EITHER a data table (when it has a
+//   - it fetches /admin/registry.json and /admin/openapi.json (both with the token),
+//     then for each registered resource renders EITHER a data table (when it has a
 //     `list` op and can.view) OR operation forms;
 //   - EVERY value is written through dxjs safe sinks (textContent / setAttribute),
 //     never innerHTML of data, so an attacker-controlled field cannot inject an
@@ -199,7 +199,7 @@ export const SeivaConsole = component<{ transport: Transport }>((props) => {
   });
 
   const load = (): void => {
-    Promise.all([loadRegistry(props.transport, token()), loadSpec(props.transport)])
+    Promise.all([loadRegistry(props.transport, token()), loadSpec(props.transport, token())])
       .then(([reg, sp]) => {
         spec.set(sp);
         const rs = (reg && reg.resources) || [];

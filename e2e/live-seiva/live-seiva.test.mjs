@@ -1,7 +1,7 @@
 // LIVE integration proof: run the real Seiva `admin-e2e` backend, serve the dxjs
 // seiva-console from a same-origin proxy, drive it in Chrome, enter the real
 // bearer, and assert the console renders the server's authorized `accounts`
-// resource from the live /admin/registry.json + /openapi.json — under a strict
+// resource from the live /admin/registry.json + /admin/openapi.json — under a strict
 // CSP, with zero violations.
 //
 // Local/on-demand (NOT CI): needs the compiled Seiva binary at
