@@ -33,7 +33,7 @@ const PKGS = [
   // jsx ships three entry points (barrel + the two JSX runtimes the transform imports).
   { name: "jsx", entries: ["index", "jsx-runtime", "jsx-dev-runtime"] },
   { name: "component" },
-  { name: "terminal" }, // deps: core, dom
+  { name: "terminal", entries: ["index", "screen"] }, // deps: core, dom; screen = ADR 0035
   { name: "server" },
   { name: "transport", entries: ["index", "live-source", "channel"] }, // ADR 0029, ADR 0030
   { name: "edge", platform: "node" }, // node:http2 / node:http — server/edge runtimes only
@@ -98,7 +98,7 @@ console.log("copied @dxjs/ui ui.css → e2e/csp/dash.css");
 copyFileSync(join(ROOT, "packages/charts/charts.css"), join(ROOT, "e2e/csp/chart.css"));
 console.log("copied @dxjs/charts charts.css → e2e/csp/chart.css");
 
-for (const name of ["app", "canvas.app", "live.app", "dash.app", "shell.app", "chart.app"]) {
+for (const name of ["app", "canvas.app", "live.app", "dash.app", "shell.app", "chart.app", "screen.app"]) {
   await build({
     ...common,
     entryPoints: [join(ROOT, `e2e/csp/${name}.ts`)],

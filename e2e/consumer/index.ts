@@ -12,6 +12,7 @@ import { createQueryClient, query } from "@dxjs/query";
 import { createForm, problemErrors } from "@dxjs/forms";
 import { openChannel, type Channel } from "@dxjs/transport/channel";
 import { createFetchLiveSource } from "@dxjs/transport/live-source";
+import { createScreenTerminal } from "@dxjs/terminal/screen";
 
 // --- core: signals are callable + have typed methods ----------------------
 const n = signal(0);
@@ -130,5 +131,9 @@ export { _peeked, _loading, _data, _valid };
 
 // --- entry points of their own ----------------------------------------------
 const why: unknown = createFetchLiveSource("/events").error();
-export const consoleOf = (ticket: string): Promise<Channel> => openChannel("/console", { ticket: async () => ticket });
+export async function consoleOf(ticket: string): Promise<void> {
+  const channel: Channel = await openChannel("/console", { ticket: async () => ticket });
+  const term = createScreenTerminal({ onData: (b) => channel.send(b) });
+  for await (const frame of channel) term.write(frame);
+}
 void why;

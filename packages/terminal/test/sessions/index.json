@@ -1,0 +1,22 @@
+{
+  "bash": {
+    "inside": 1182,
+    "end": 1456
+  },
+  "busybox-vi": {
+    "inside": 1283,
+    "end": 1403
+  },
+  "less": {
+    "inside": 6321,
+    "end": 7278
+  },
+  "top": {
+    "inside": 13074,
+    "end": 13139
+  },
+  "vim": {
+    "inside": 9423,
+    "end": 9542
+  }
+}

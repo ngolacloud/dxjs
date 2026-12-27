@@ -1,7 +1,7 @@
 {
   "name": "@dxjs/terminal",
   "version": "1.5.0",
-  "description": "dxjs terminal: a resilient, CSP-safe line-oriented web terminal whose output rides a @dxjs/transport LiveSource (SSE reconnect/backoff/resume). Escaped output, no eval/inline.",
+  "description": "dxjs terminal: a CSP-safe web terminal. Line mode for logs, over a @dxjs/transport LiveSource; screen mode (VT/ANSI) for a console or a shell. No eval, no inline styles.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -14,6 +14,13 @@
       "browser": "./dist/index.js",
       "node": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./screen": {
+      "types": "./dist/screen.d.ts",
+      "development": "./src/screen.ts",
+      "browser": "./dist/screen.js",
+      "node": "./dist/screen.js",
+      "default": "./dist/screen.js"
     }
   },
   "files": [

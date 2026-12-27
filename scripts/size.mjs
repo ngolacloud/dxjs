@@ -152,6 +152,7 @@ let failed = 0;
 const SUBPATHS = [
   { name: "@dxjs/transport/live-source", entry: "packages/transport/src/live-source.ts", budget: 4352 }, // ADR 0029
   { name: "@dxjs/transport/channel", entry: "packages/transport/src/channel.ts", budget: 1792 }, // ADR 0030
+  { name: "@dxjs/terminal/screen", entry: "packages/terminal/src/screen.ts", budget: 8704 }, // ADR 0035
 ];
 
 for (const { name, entry, budget } of [...BUDGETS, ...SUBPATHS]) {

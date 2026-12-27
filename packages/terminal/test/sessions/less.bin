@@ -1,0 +1,171 @@
+[?2004hbash-5.2# for i in $(seq 1 300); do printf 'line %d \e[3%dmcolour\e[0m and text\n' $i $((i%8)); done > f; clear
+[?2004l[H[2J[3J[?2004hbash-5.2# less -R f
+[?2004l[?1049h[22;0;0t[24;1H[?1h=line 1 [31mcolour[0m and text[m
+line 2 [32mcolour[0m and text[m
+line 3 [33mcolour[0m and text[m
+line 4 [34mcolour[0m and text[m
+line 5 [35mcolour[0m and text[m
+line 6 [36mcolour[0m and text[m
+line 7 [37mcolour[0m and text[m
+line 8 [30mcolour[0m and text[m
+line 9 [31mcolour[0m and text[m
+line 10 [32mcolour[0m and text[m
+line 11 [33mcolour[0m and text[m
+line 12 [34mcolour[0m and text[m
+line 13 [35mcolour[0m and text[m
+line 14 [36mcolour[0m and text[m
+line 15 [37mcolour[0m and text[m
+line 16 [30mcolour[0m and text[m
+line 17 [31mcolour[0m and text[m
+line 18 [32mcolour[0m and text[m
+line 19 [33mcolour[0m and text[m
+line 20 [34mcolour[0m and text[m
+line 21 [35mcolour[0m and text[m
+line 22 [36mcolour[0m and text[m
+line 23 [37mcolour[0m and text[m
+[7mf[27m[K[Kline 24 [30mcolour[0m and text[m
+line 25 [31mcolour[0m and text[m
+line 26 [32mcolour[0m and text[m
+line 27 [33mcolour[0m and text[m
+line 28 [34mcolour[0m and text[m
+line 29 [35mcolour[0m and text[m
+line 30 [36mcolour[0m and text[m
+line 31 [37mcolour[0m and text[m
+line 32 [30mcolour[0m and text[m
+line 33 [31mcolour[0m and text[m
+line 34 [32mcolour[0m and text[m
+line 35 [33mcolour[0m and text[m
+line 36 [34mcolour[0m and text[m
+line 37 [35mcolour[0m and text[m
+line 38 [36mcolour[0m and text[m
+line 39 [37mcolour[0m and text[m
+line 40 [30mcolour[0m and text[m
+line 41 [31mcolour[0m and text[m
+line 42 [32mcolour[0m and text[m
+line 43 [33mcolour[0m and text[m
+line 44 [34mcolour[0m and text[m
+line 45 [35mcolour[0m and text[m
+line 46 [36mcolour[0m and text[m
+:[K[Kline 47 [37mcolour[0m and text[m
+:[K[Kline 48 [30mcolour[0m and text[m
+:[K[Kline 49 [31mcolour[0m and text[m
+:[K[K[HMline 26 [32mcolour[0m and text[m
+[24;1H[K:[K[K[HMline 25 [31mcolour[0m and text[m
+[24;1H[K:[K[K/[Kll[Kii[Knn[Kee[K  [K77[K77[K[1;1H[Kline 25 [31mcolour[0m and text[m
+[2;1H[Kline 26 [32mcolour[0m and text[m
+[3;1H[Kline 27 [33mcolour[0m and text[m
+[4;1H[Kline 28 [34mcolour[0m and text[m
+[5;1H[Kline 29 [35mcolour[0m and text[m
+[6;1H[Kline 30 [36mcolour[0m and text[m
+[7;1H[Kline 31 [37mcolour[0m and text[m
+[8;1H[Kline 32 [30mcolour[0m and text[m
+[9;1H[Kline 33 [31mcolour[0m and text[m
+[10;1H[Kline 34 [32mcolour[0m and text[m
+[11;1H[Kline 35 [33mcolour[0m and text[m
+[12;1H[Kline 36 [34mcolour[0m and text[m
+[13;1H[Kline 37 [35mcolour[0m and text[m
+[14;1H[Kline 38 [36mcolour[0m and text[m
+[15;1H[Kline 39 [37mcolour[0m and text[m
+[16;1H[Kline 40 [30mcolour[0m and text[m
+[17;1H[Kline 41 [31mcolour[0m and text[m
+[18;1H[Kline 42 [32mcolour[0m and text[m
+[19;1H[Kline 43 [33mcolour[0m and text[m
+[20;1H[Kline 44 [34mcolour[0m and text[m
+[21;1H[Kline 45 [35mcolour[0m and text[m
+[22;1H[Kline 46 [36mcolour[0m and text[m
+[23;1H[Kline 47 [37mcolour[0m and text[m
+[24;1H[1;1H[Kline 25 [31mcolour[0m and text[m
+[2;1H[Kline 26 [32mcolour[0m and text[m
+[3;1H[Kline 27 [33mcolour[0m and text[m
+[4;1H[Kline 28 [34mcolour[0m and text[m
+[5;1H[Kline 29 [35mcolour[0m and text[m
+[6;1H[Kline 30 [36mcolour[0m and text[m
+[7;1H[Kline 31 [37mcolour[0m and text[m
+[8;1H[Kline 32 [30mcolour[0m and text[m
+[9;1H[Kline 33 [31mcolour[0m and text[m
+[10;1H[Kline 34 [32mcolour[0m and text[m
+[11;1H[Kline 35 [33mcolour[0m and text[m
+[12;1H[Kline 36 [34mcolour[0m and text[m
+[13;1H[Kline 37 [35mcolour[0m and text[m
+[14;1H[Kline 38 [36mcolour[0m and text[m
+[15;1H[Kline 39 [37mcolour[0m and text[m
+[16;1H[Kline 40 [30mcolour[0m and text[m
+[17;1H[Kline 41 [31mcolour[0m and text[m
+[18;1H[Kline 42 [32mcolour[0m and text[m
+[19;1H[Kline 43 [33mcolour[0m and text[m
+[20;1H[Kline 44 [34mcolour[0m and text[m
+[21;1H[Kline 45 [35mcolour[0m and text[m
+[22;1H[Kline 46 [36mcolour[0m and text[m
+[23;1H[Kline 47 [37mcolour[0m and text[m
+[24;1H...skipping...
+[7mline 77[27m [35mcolour[0m and text[m
+line 78 [36mcolour[0m and text[m
+line 79 [37mcolour[0m and text[m
+line 80 [30mcolour[0m and text[m
+line 81 [31mcolour[0m and text[m
+line 82 [32mcolour[0m and text[m
+line 83 [33mcolour[0m and text[m
+line 84 [34mcolour[0m and text[m
+line 85 [35mcolour[0m and text[m
+line 86 [36mcolour[0m and text[m
+line 87 [37mcolour[0m and text[m
+line 88 [30mcolour[0m and text[m
+line 89 [31mcolour[0m and text[m
+line 90 [32mcolour[0m and text[m
+line 91 [33mcolour[0m and text[m
+line 92 [34mcolour[0m and text[m
+line 93 [35mcolour[0m and text[m
+line 94 [36mcolour[0m and text[m
+line 95 [37mcolour[0m and text[m
+line 96 [30mcolour[0m and text[m
+line 97 [31mcolour[0m and text[m
+line 98 [32mcolour[0m and text[m
+line 99 [33mcolour[0m and text[m
+:[K[K/[K[K[7mPattern not found  (press RETURN)[27m[24;1H[K[K[HMline 76 [34mcolour[0m and text[m
+[HMline 75 [33mcolour[0m and text[m
+[HMline 74 [32mcolour[0m and text[m
+[HMline 73 [31mcolour[0m and text[m
+[HMline 72 [30mcolour[0m and text[m
+[HMline 71 [37mcolour[0m and text[m
+[HMline 70 [36mcolour[0m and text[m
+[HMline 69 [35mcolour[0m and text[m
+[HMline 68 [34mcolour[0m and text[m
+[HMline 67 [33mcolour[0m and text[m
+[HMline 66 [32mcolour[0m and text[m
+[HMline 65 [31mcolour[0m and text[m
+[HMline 64 [30mcolour[0m and text[m
+[HMline 63 [37mcolour[0m and text[m
+[HMline 62 [36mcolour[0m and text[m
+[HMline 61 [35mcolour[0m and text[m
+[HMline 60 [34mcolour[0m and text[m
+[HMline 59 [33mcolour[0m and text[m
+[HMline 58 [32mcolour[0m and text[m
+[HMline 57 [31mcolour[0m and text[m
+[HMline 56 [30mcolour[0m and text[m
+[HMline 55 [37mcolour[0m and text[m
+[HMline 54 [36mcolour[0m and text[m
+[24;1H[K:[K[K...skipping...
+line 278 [36mcolour[0m and text[m
+line 279 [37mcolour[0m and text[m
+line 280 [30mcolour[0m and text[m
+line 281 [31mcolour[0m and text[m
+line 282 [32mcolour[0m and text[m
+line 283 [33mcolour[0m and text[m
+line 284 [34mcolour[0m and text[m
+line 285 [35mcolour[0m and text[m
+line 286 [36mcolour[0m and text[m
+line 287 [37mcolour[0m and text[m
+line 288 [30mcolour[0m and text[m
+line 289 [31mcolour[0m and text[m
+line 290 [32mcolour[0m and text[m
+line 291 [33mcolour[0m and text[m
+line 292 [34mcolour[0m and text[m
+line 293 [35mcolour[0m and text[m
+line 294 [36mcolour[0m and text[m
+line 295 [37mcolour[0m and text[m
+line 296 [30mcolour[0m and text[m
+line 297 [31mcolour[0m and text[m
+line 298 [32mcolour[0m and text[m
+line 299 [33mcolour[0m and text[m
+line 300 [34mcolour[0m and text[m
+[7m(END)[27m[K[K[?1l>[?1049l[23;0;0t[?2004hbash-5.2# 
