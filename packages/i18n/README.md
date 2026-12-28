@@ -26,5 +26,37 @@ i18n.setLocale("en-US");
 Translation is dictionary lookup + `{param}` string interpolation — no `eval`,
 no `new Function`, no data templating — so it runs under a strict CSP.
 
-Out of scope (later): pluralization/ICU select, message extraction, lazy
-per-locale loading, RTL.
+## Plurals
+
+One key per form, as in i18next's JSON v4. `count` picks it with `Intl.PluralRules`:
+
+```ts
+// { classes_zero: "nenhuma aula", classes_one: "{count} aula", classes_other: "{count} aulas" }
+i18n.t("classes", { count: 3 }); // "3 aulas"
+```
+
+The order is `_zero` for 0, the form the language names (`_one`, `_few`, `_many`…),
+`_other`, and then the key with no suffix. Unicode counts 0 as `one` in Portuguese, so
+write a `_zero` where "0 aula" is not what you want.
+
+## Dictionaries on demand
+
+```ts
+const i18n = createI18n({
+  messages: { "pt-AO": pt },
+  fallbackLocale: "pt-AO",
+  loaders: { "en-US": () => import("./en-US.js") }, // the default export is the dictionary
+});
+
+try {
+  await i18n.setLocale("en-US"); // switches when the dictionary is here
+} catch (e) {
+  // It did not arrive: the locale is what it was. Calling again tries again.
+}
+i18n.addMessages("pt-AO", { reports: { title: "Relatórios" } }); // for one part of the app
+```
+
+A locale that has only a loader has no words until `setLocale` asks for them, the
+initial `locale` too.
+
+Out of scope (later): ICU `select`, ordinal plurals, message extraction, RTL.
