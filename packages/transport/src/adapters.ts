@@ -16,7 +16,7 @@ import {
   resolveAuth,
   parseJson,
   STREAM_ONLY,
-  streamOnly,
+  lacks,
 } from "./port.ts";
 import { isTransportFailure, isTransient } from "./errors.ts";
 import { eventStream, type EventStreamOptions } from "./event-stream.ts";
@@ -57,7 +57,7 @@ export function restAdapter(options: ClientOptions = {}): Transport {
       const http = (m.wire?.http ?? {}) as HttpWire;
       const verb = (http.method ?? (m.idempotent ? "GET" : "POST")).toUpperCase();
       const path = pathOf(m, http, req);
-      const headers: Record<string, string> = { ...(ctx.meta ?? {}) };
+      const headers: Record<string, string> = { ...ctx.meta };
       if (ctx.traceId) headers["traceparent"] = ctx.traceId;
       if (ctx.idempotencyKey) headers["idempotency-key"] = ctx.idempotencyKey;
       const sendBody = !/^(GET|HEAD|DELETE)$/.test(verb);
@@ -65,9 +65,7 @@ export function restAdapter(options: ClientOptions = {}): Transport {
       if (typeof http.query === "function" || (http.query && !sendBody)) ro.query = queryOf(http, req);
       return client.request<Res>(verb, path, sendBody ? (http.body ? http.body(req) : req) : undefined, ro);
     },
-    serverStream(): AsyncIterable<never> {
-      throw transportError("unimplemented", "restAdapter has no serverStream; use SSE/WS for real-time");
-    },
+    serverStream: lacks("restAdapter has no serverStream; use SSE/WS for real-time"),
   };
 }
 
@@ -85,9 +83,7 @@ export function connectAdapter(options: ConnectOptions = {}): Transport {
         throw e;
       });
     },
-    serverStream(): AsyncIterable<never> {
-      throw transportError("unimplemented", "connectAdapter is unary-only for now");
-    },
+    serverStream: lacks("connectAdapter is unary-only for now"),
   };
 }
 
@@ -121,11 +117,11 @@ export function sseAdapter(options: SseAdapterOptions = {}): Transport {
   const base = options.baseUrl ?? "";
   return {
     caps: STREAM_ONLY,
-    unary: streamOnly("sseAdapter"),
+    unary: lacks("sseAdapter is stream-only; compose with restAdapter for unary"),
     async *serverStream<Req, Res>(m: MethodDescriptor<Req, Res>, req: Req, ctx: CallCtx = {}): AsyncIterable<Res> {
       const http = (m.wire?.http ?? {}) as HttpWire;
       const path = withQuery(pathOf(m, http, req), queryOf(http, req));
-      const headers: Record<string, string> = { ...(ctx.meta ?? {}) };
+      const headers: Record<string, string> = { ...ctx.meta };
       const token = resolveAuth(ctx.auth ?? options.auth);
       // Only on the trusted origin: an absolute path elsewhere gets no bearer (F15).
       if (token && isTrustedOrigin(base, base + path)) headers["authorization"] = "Bearer " + token;

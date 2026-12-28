@@ -21,7 +21,7 @@ import {
   resolveAuth,
   parseJson,
   STREAM_ONLY,
-  streamOnly,
+  lacks,
 } from "./port.ts";
 import type { FailureKind } from "./errors.ts";
 import { withQuery } from "./rest.ts";
@@ -80,7 +80,7 @@ export function wsAdapter(options: WsAdapterOptions): Transport {
   }
   return {
     caps: STREAM_ONLY,
-    unary: streamOnly("wsAdapter"),
+    unary: lacks("wsAdapter is stream-only; compose with restAdapter for unary"),
     async *serverStream<Req, Res>(_m: MethodDescriptor<Req, Res>, req: Req, ctx: CallCtx = {}): AsyncIterable<Res> {
       const WS = options.WebSocket ?? WebSocket;
       let url = options.url;
