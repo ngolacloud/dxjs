@@ -17,7 +17,7 @@ export type { ConnectClient, ConnectOptions, ConnectCallOptions, ConnectError } 
 export { method, withInterceptors, createRpcClient, fromMethod, transportError } from "./port.ts";
 export type {
   Transport, MethodDescriptor, MethodKind, CallCtx, TransportCaps, AuthToken,
-  Interceptor, RpcClient, TransportError,
+  Interceptor, RpcClient, TransportError, ResponseInfo,
 } from "./port.ts";
 export { restAdapter, connectAdapter, inMemoryAdapter, embeddedAdapter, sseAdapter, composeTransport } from "./adapters.ts";
 export type { HttpWire, Handler, InMemoryOptions, EmbeddedOptions, SseAdapterOptions } from "./adapters.ts";

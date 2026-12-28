@@ -14,6 +14,16 @@
       "browser": "./dist/index.js",
       "node": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./live-source": {
+      "types": "./dist/live-source.d.ts",
+      "development": "./src/live-source.ts",
+      "default": "./dist/live-source.js"
+    },
+    "./channel": {
+      "types": "./dist/channel.d.ts",
+      "development": "./src/channel.ts",
+      "default": "./dist/channel.js"
     }
   },
   "//exports": "types -> .d.ts, published default -> dist/index.js; the 'development' condition (node --conditions=development) resolves to TS source for intra-repo dev/tests.",
