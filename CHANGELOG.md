@@ -140,8 +140,11 @@ Each of these corrects something, and can still change what an application does 
 - **An empty class in a `pattern` no longer hides the rest of it.** `[]|^(a+)+$|[x]` passed
   the check of ADR 0020 and could freeze the page. It is now refused and reported.
 - **`import "@dxjs/ui/ui.css"` resolves** (#86). The package did not export it.
-- **The README says to list every sibling package, and how to make npm never ask the public
-  registry for one** (#84).
+- **One package installs on its own, without the public registry** (#84, ADR 0036). Each
+  release tarball names its siblings by their URL in the same release. By version, npm
+  looked for them in the registry, where the `@dxjs` scope is not ours.
+- **The README says what npm 12 needs to install from a URL** (#84): `allow-remote`, which is
+  `none` by default there and also refuses the tarballs of 1.5.0.
 
 - **A bearer that comes through an adapter stays on the trusted origin (F15).**
   The H4 guard kept `options.auth` off a cross-origin URL, but `restAdapter` put

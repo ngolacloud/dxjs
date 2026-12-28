@@ -32,19 +32,26 @@ the npm registry** — the `@dxjs` name there belongs to an unrelated project, s
 npm install https://github.com/ngolacloud/dxjs/releases/download/v1.5.0/dxjs-{core,dom,component}-1.5.0.tgz
 ```
 
-**List every `@dxjs/*` package you need, and the ones they need.** Each package names its
-siblings by version, so npm looks for one you left out in the public registry, where the
-name is not ours. Today that stops the install; if the other project ever publishes the
-same version number, it would install that code with no error. This line in the project's
-`.npmrc` closes it, because npm then has nowhere to look:
+**npm 12 refuses packages that come from a URL** unless the project allows them. Put this
+in its `.npmrc`:
 
 ```ini
+allow-remote=root
 @dxjs:registry=http://127.0.0.1:9/
 ```
 
-With it, a sibling you forgot always fails the install (`ECONNREFUSED 127.0.0.1:9`), on
-your machine and in CI. The siblings of a package are in `dependencies` in
-[`packages/<name>/package.json`](packages).
+- `allow-remote=root` lets npm install the URLs that your own `package.json` lists, and no
+  others. So list every `@dxjs/*` package you need, and the ones they need: they are in
+  `dependencies` in [`packages/<name>/package.json`](packages).
+- With `allow-remote=all`, one package is enough. From 1.6.0 on, each tarball names its
+  siblings by their URL in the same release, and npm brings them. The cost is that npm
+  then takes a URL from any package you install.
+- The second line gives npm nowhere to look for the `@dxjs` name but these URLs. Up to
+  1.5.0 a tarball names its siblings by version, and npm looks for one you left out in the
+  public registry, where the name is not ours.
+
+Take every `@dxjs/*` package from the same release: two versions bring two copies of
+`@dxjs/core`, and their signals do not know each other.
 
 See **[`DESIGN.md`](DESIGN.md)** for the full technical design (reactivity model,
 rendering, component model, transport REST/gRPC/SSE, SSR/edge, security, build).

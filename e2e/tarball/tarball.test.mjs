@@ -5,10 +5,11 @@
 // are symlinks back into `packages/`. That proves the `.d.ts` files, not the
 // tarballs: a file missing from `files`, an export path that points nowhere, or a
 // dependency that only resolves inside the workspace would all pass it. This test
-// packs every package exactly as `release.yml` does (`npm pack --workspaces`),
-// installs the tarballs into a fresh directory OUTSIDE the repository, and proves:
+// packs every package with `scripts/pack.mjs`, the way a release does (ADR 0036), serves
+// the tarballs from a local address in the place of the GitHub Release, installs them
+// into a fresh directory OUTSIDE the repository, and proves:
 //
-//   1. every @dxjs/* package comes from its local tarball (same integrity), and
+//   1. every @dxjs/* package comes from its own tarball (same integrity), and
 //      none from a registry: `@dxjs` on npmjs.com belongs to someone else, so the
 //      install runs with the `@dxjs` scope pointed at an address that refuses;
 //   2. each path the `exports` map promises exists in the installed package;
@@ -17,18 +18,19 @@
 //   5. an app bundled from the installed packages runs in Chromium under a strict
 //      CSP, and every module in the bundle comes from that directory.
 //
-// It also records the risk it guards against: installing ONE tarball on its own
-// sends npm to the registry for the @dxjs packages that tarball pins.
+// And that one package installs on its own (#84): its siblings come from the same
+// release, never from a registry, for each value of npm's `allow-remote`.
 //
 // Run: npm run test:tarball   (builds first; needs Playwright's Chromium)
 // Keep the scratch directory for inspection: DXJS_KEEP_WORK=1
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, extname, sep } from "node:path";
+import { pack, withUrls } from "../../scripts/pack.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -47,12 +49,31 @@ const workspaceNames = readdirSync(join(ROOT, "packages"))
 let work; // scratch dir under the OS temp dir, never inside the repo
 let app; // the consumer project
 let packed; // npm pack --json output: [{ name, version, filename, integrity }]
+let release; // the server that stands for the GitHub Release
+let base; // its address
 
-function npm(args, cwd) {
-  return execFileSync(NPM, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+/** Run npm without blocking: the server it installs from is in this process. */
+const npm = (args, cwd) =>
+  new Promise((done) => execFile(NPM, args, { cwd, encoding: "utf8" }, (e, stdout, stderr) => done({ status: e ? (e.code ?? 1) : 0, out: stdout + stderr })));
+
+/** A project with nothing in it but the `.npmrc` line of the README. `allowRemote` is
+ *  npm's setting for packages that come from a URL: `none` by default since npm 12. */
+async function installOnly(dir, names, allowRemote = "all") {
+  const cwd = join(work, dir);
+  mkdirSync(cwd);
+  writeFileSync(join(cwd, "package.json"), JSON.stringify({ name: dir, private: true, type: "module" }, null, 2));
+  writeFileSync(join(cwd, ".npmrc"), `${NPMRC}allow-remote=${allowRemote}\n`);
+  // --loglevel=error on the command line: under `npm run -s` the parent exports
+  // npm_config_loglevel=silent, the child inherits it, and the error a test reads is
+  // never printed.
+  const urls = names.map((n) => `${base}/${packed.find((p) => p.name === n).filename}`);
+  return { cwd, ...(await npm(["install", "--loglevel=error", ...urls], cwd)) };
 }
 
-before(() => {
+/** The @dxjs packages in a project, wherever they are in the tree. */
+const installed = (cwd) => Object.entries(JSON.parse(readFileSync(join(cwd, "package-lock.json"), "utf8")).packages).filter(([path]) => path.includes("node_modules/@dxjs/"));
+
+before(async () => {
   assert.ok(
     existsSync(join(ROOT, "packages/core/dist/index.js")),
     "packages are not built: run `node scripts/build.mjs` first (npm run test:tarball does)",
@@ -61,16 +82,23 @@ before(() => {
   assert.ok(!work.startsWith(ROOT + sep), "the consumer must live outside the repository");
   const tgz = join(work, "tgz");
   mkdirSync(tgz);
-  packed = JSON.parse(npm(["pack", "--workspaces", "--json", "--pack-destination", tgz], ROOT));
+  release = createServer((req, res) => {
+    const file = join(tgz, req.url);
+    const ok = file.startsWith(tgz + sep) && existsSync(file);
+    res.writeHead(ok ? 200 : 404);
+    res.end(ok ? readFileSync(file) : "not found");
+  });
+  await new Promise((r) => release.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${release.address().port}`;
+  packed = pack(tgz, base);
 
-  app = join(work, "app");
-  mkdirSync(app);
-  writeFileSync(join(app, "package.json"), JSON.stringify({ name: "dxjs-tarball-consumer", private: true, type: "module" }, null, 2));
-  writeFileSync(join(app, ".npmrc"), NPMRC);
-  npm(["install", "--prefer-offline", ...packed.map((p) => join(tgz, p.filename))], app);
+  const r = await installOnly("app", packed.map((p) => p.name));
+  assert.equal(r.status, 0, r.out);
+  app = r.cwd;
 });
 
 after(() => {
+  release?.close();
   if (!work) return;
   if (process.env.DXJS_KEEP_WORK) console.log(`kept: ${work}`);
   else rmSync(work, { recursive: true, force: true });
@@ -84,7 +112,7 @@ test("every package installs from its own tarball, none from a registry", () => 
     assert.ok(lstatSync(dir).isDirectory() && !lstatSync(dir).isSymbolicLink(), `${p.name} must be a real directory, not a link into the repo`);
     const entry = lock.packages[`node_modules/${p.name}`];
     assert.ok(entry, `${p.name} missing from the consumer's lockfile`);
-    assert.ok(String(entry.resolved).startsWith("file:"), `${p.name} resolved from ${entry.resolved}, not from its tarball`);
+    assert.equal(entry.resolved, `${base}/${p.filename}`, `${p.name} resolved from ${entry.resolved}, not from its tarball`);
     assert.equal(entry.integrity, p.integrity, `${p.name}: installed integrity differs from the packed tarball`);
     assert.equal(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version, p.version);
   }
@@ -229,45 +257,39 @@ mount(App, document.getElementById("app")!, {});
   }
 });
 
-test("installing one tarball alone goes to the registry for the @dxjs packages it pins", () => {
-  // The risk this file guards against, recorded as a fact: @dxjs/ui pins
-  // @dxjs/core, @dxjs/dom and @dxjs/component at an exact version, and npm looks
-  // for them in the @dxjs scope's registry. On npmjs.com that scope is not ours.
-  // Here the registry refuses, so the install must fail; against the public
-  // registry it would install whatever someone published under those names.
-  const lone = join(work, "lone");
-  mkdirSync(lone);
-  writeFileSync(join(lone, "package.json"), JSON.stringify({ name: "lone", private: true }));
-  writeFileSync(join(lone, ".npmrc"), NPMRC);
-  const ui = packed.find((p) => p.name === "@dxjs/ui");
-  // --loglevel=error on the command line: under `npm run -s` the parent exports
-  // npm_config_loglevel=silent, the child inherits it, and the error this test
-  // reads is never printed.
-  const r = spawnSync(NPM, ["install", "--prefer-online", "--loglevel=error", join(work, "tgz", ui.filename)], {
-    cwd: lone,
-    encoding: "utf8",
-  });
-  assert.notEqual(r.status, 0, "a lone @dxjs/ui tarball installed without its @dxjs dependencies");
-  assert.match(r.stdout + r.stderr, /127\.0\.0\.1:9|ECONNREFUSED/, "the failure must come from the @dxjs registry lookup");
+test("every package installs on its own, with one copy of each sibling (#84)", async () => {
+  // The scope points at a registry that refuses: one lookup there would fail the install.
+  for (const { name } of packed) {
+    const r = await installOnly(`alone-${name.slice(6)}`, [name]);
+    assert.equal(r.status, 0, `${name}: ${r.out}`);
+    const found = installed(r.cwd);
+    assert.equal(new Set(found.map(([path]) => path.split("node_modules/").pop())).size, found.length, `${name}: a sibling is there twice, and two copies of core do not share signals`);
+    for (const [path, entry] of found) assert.ok(entry.resolved.startsWith(base + "/"), `${name}: ${path} came from ${entry.resolved}`);
+  }
 });
 
-/** Install tarballs in a new project, with the line the README gives for `.npmrc`. */
-function installOnly(dir, names) {
-  const cwd = join(work, dir);
-  mkdirSync(cwd);
-  writeFileSync(join(cwd, "package.json"), JSON.stringify({ name: dir, private: true }));
-  writeFileSync(join(cwd, ".npmrc"), NPMRC);
-  const files = names.map((n) => join(work, "tgz", packed.find((p) => p.name === n).filename));
-  return { cwd, ...spawnSync(NPM, ["install", "--prefer-online", "--loglevel=error", ...files], { cwd, encoding: "utf8" }) };
-}
-
-test("one sibling left out fails the install, and names it (#84)", () => {
-  const r = installOnly("missing", ["@dxjs/core", "@dxjs/component"]); // component also needs dom
-  assert.notEqual(r.status, 0, "the install went on without @dxjs/dom");
-  assert.match(r.stdout + r.stderr, /127\.0\.0\.1:9\/@dxjs(%2f|\/)dom/i, "npm asked the @dxjs registry for the one that is missing");
-  assert.ok(!existsSync(join(r.cwd, "node_modules/@dxjs/dom")), "and nothing took its place");
+test("with allow-remote=root, the siblings have to be listed, and none is left out in silence (#84)", async () => {
+  const all = ["@dxjs/core", "@dxjs/dom", "@dxjs/component"];
+  const [listed, missing] = await Promise.all([installOnly("root-all", all, "root"), installOnly("root-missing", ["@dxjs/core", "@dxjs/component"], "root")]);
+  assert.equal(listed.status, 0, listed.out);
+  assert.equal(installed(listed.cwd).length, all.length);
+  // An npm older than 11 does not know the setting, and installs dom from the release.
+  if (missing.status === 0) assert.ok(installed(missing.cwd).every(([, e]) => e.resolved.startsWith(base + "/")));
+  else assert.match(missing.out, /EALLOWREMOTE/);
 });
 
+test("the repository keeps versions, and a sibling at another version stops the pack", () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, "packages/component/package.json"), "utf8"));
+  const siblings = Object.entries(manifest.dependencies).filter(([n]) => n.startsWith("@dxjs/"));
+  assert.ok(siblings.length > 0 && siblings.every(([, v]) => v === manifest.version));
+  const files = new Map([["@dxjs/core", "core.tgz"]]);
+  const of = (dependencies) => withUrls({ name: "@dxjs/x", version: "2.0.0", dependencies }, "https://r", files);
+  assert.deepEqual(of({ "@dxjs/core": "2.0.0", other: "^1.0.0" }).dependencies, { "@dxjs/core": "https://r/core.tgz", other: "^1.0.0" });
+  assert.throws(() => of({ "@dxjs/core": "1.0.0" }), /at 1\.0\.0, not at 2\.0\.0/);
+  assert.throws(() => of({ "@dxjs/dom": "2.0.0" }), /not a package of this release/);
+});
+
+// Still needed: with allow-remote=root npm takes only what is listed.
 test("every install command in the docs lists all the siblings it needs (#84)", () => {
   assert.ok(readFileSync(join(ROOT, "README.md"), "utf8").includes(NPMRC.split("\n")[0]), "the README gives the .npmrc line these tests use");
   const siblings = (n) => Object.keys(JSON.parse(readFileSync(join(ROOT, "packages", n, "package.json"), "utf8")).dependencies ?? {}).filter((d) => d.startsWith("@dxjs/")).map((d) => d.slice(6));
