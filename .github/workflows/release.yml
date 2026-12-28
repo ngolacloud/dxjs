@@ -38,7 +38,7 @@ jobs:
       - name: pack every @dxjs/* package
         run: |
           mkdir -p release-assets
-          npm pack --workspaces --pack-destination release-assets
+          node scripts/pack.mjs release-assets # siblings by URL (ADR 0036)
       - name: release notes from CHANGELOG.md
         run: |
           want="${GITHUB_REF_NAME#v}"

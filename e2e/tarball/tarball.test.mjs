@@ -259,13 +259,18 @@ mount(App, document.getElementById("app")!, {});
 
 test("every package installs on its own, with one copy of each sibling (#84)", async () => {
   // The scope points at a registry that refuses: one lookup there would fail the install.
-  for (const { name } of packed) {
-    const r = await installOnly(`alone-${name.slice(6)}`, [name]);
-    assert.equal(r.status, 0, `${name}: ${r.out}`);
-    const found = installed(r.cwd);
-    assert.equal(new Set(found.map(([path]) => path.split("node_modules/").pop())).size, found.length, `${name}: a sibling is there twice, and two copies of core do not share signals`);
-    for (const [path, entry] of found) assert.ok(entry.resolved.startsWith(base + "/"), `${name}: ${path} came from ${entry.resolved}`);
-  }
+  const left = packed.map((p) => p.name);
+  const worker = async () => {
+    for (let name; (name = left.pop()); ) {
+      const r = await installOnly(`alone-${name.slice(6)}`, [name]);
+      assert.equal(r.status, 0, `${name}: ${r.out}`);
+      const found = installed(r.cwd);
+      assert.ok(found.some(([path]) => path === `node_modules/${name}`), `${name} is not in its own install`);
+      assert.equal(new Set(found.map(([path]) => path.split("node_modules/").pop())).size, found.length, `${name}: a sibling is there twice, and two copies of core do not share signals`);
+      for (const [path, entry] of found) assert.ok(entry.resolved.startsWith(base + "/"), `${name}: ${path} came from ${entry.resolved}`);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
 });
 
 test("with allow-remote=root, the siblings have to be listed, and none is left out in silence (#84)", async () => {
@@ -276,6 +281,12 @@ test("with allow-remote=root, the siblings have to be listed, and none is left o
   // An npm older than 11 does not know the setting, and installs dom from the release.
   if (missing.status === 0) assert.ok(installed(missing.cwd).every(([, e]) => e.resolved.startsWith(base + "/")));
   else assert.match(missing.out, /EALLOWREMOTE/);
+});
+
+test("release.yml packs with the script this file tests (#84)", () => {
+  const steps = readFileSync(join(ROOT, ".github/workflows/release.yml"), "utf8").replace(/#.*/g, "");
+  assert.match(steps, /node scripts\/pack\.mjs release-assets/);
+  assert.doesNotMatch(steps, /npm pack/);
 });
 
 test("the repository keeps versions, and a sibling at another version stops the pack", () => {

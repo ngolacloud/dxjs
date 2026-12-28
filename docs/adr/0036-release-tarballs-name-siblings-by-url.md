@@ -53,4 +53,4 @@ source of npm. In no case does npm ask the registry for a sibling.
 - A release is tied to its address: if the repository moves and GitHub does not redirect,
   the published tarballs cannot find their siblings.
 - Two releases in one project bring two copies of `@dxjs/core`, as before.
-- `release.yml` has to call the script instead of `npm pack --workspaces`.
+- `release.yml` calls the script instead of `npm pack --workspaces`, and a test keeps it so.
