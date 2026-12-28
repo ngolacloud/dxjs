@@ -22,10 +22,10 @@ export function resolveAuth(auth: AuthToken | undefined): string | undefined {
 /** The capabilities of a text stream over the network (SSE, WebSocket). */
 export const STREAM_ONLY: TransportCaps = { serverStream: true, bidi: false, binary: false, inProcess: false };
 
-/** The `unary` of an adapter that only streams. */
-export function streamOnly(name: string): () => never {
+/** The operation an adapter does not have. */
+export function lacks(message: string): () => never {
   return () => {
-    throw transportError("unimplemented", name + " is stream-only; compose with restAdapter for unary");
+    throw transportError("unimplemented", message);
   };
 }
 
