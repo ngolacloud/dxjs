@@ -8,6 +8,7 @@
 // increments; this is unary JSON.
 
 import { type TransportFailure, kindFromConnect, kindFromStatus, correlation, tagFailure } from "./errors.ts";
+import { parseJson } from "./port.ts";
 
 export interface ConnectOptions {
   baseUrl?: string;
@@ -52,8 +53,7 @@ export function createConnectClient(options: ConnectOptions = {}): ConnectClient
       const token = options.auth?.();
       if (token) headers["authorization"] = "Bearer " + token;
 
-      const init: RequestInit = { method: "POST", headers, body: JSON.stringify(message) };
-      if (opts.signal) init.signal = opts.signal;
+      const init: RequestInit = { method: "POST", headers, body: JSON.stringify(message), signal: opts.signal };
 
       let res: Response;
       let text: string;
@@ -63,14 +63,7 @@ export function createConnectClient(options: ConnectOptions = {}): ConnectClient
       } catch (e) {
         throw tagFailure(e, opts.signal?.aborted ? "aborted" : "network", false);
       }
-      let data: unknown = {};
-      if (text) {
-        try {
-          data = JSON.parse(text);
-        } catch {
-          data = {};
-        }
-      }
+      const data = parseJson(text, {});
       if (!res.ok) {
         const e = data as { code?: string; message?: string };
         throw connectError(e.code ?? "unknown", e.message ?? `connect ${res.status}`, res, data);

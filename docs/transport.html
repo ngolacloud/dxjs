@@ -498,7 +498,7 @@ export const watchPrices = method&lt;{ symbol: string }, Tick&gt;({
             <tr><td><a href="#rpc">RPC</a></td><td><code>inMemoryAdapter</code></td><td>function call</td><td>serverStream · in-process</td><td>tests, demos, or a monolith before it splits.</td></tr>
             <tr><td><a href="#soap">SOAP</a></td><td><code>soapAdapter</code></td><td>XML envelope</td><td>unary</td><td>a legacy SOAP/WSDL service.</td></tr>
             <tr><td><a href="#backend-sse">SSE</a></td><td><code>sseAdapter</code></td><td>text/event-stream</td><td>serverStream</td><td>server→client live updates over plain HTTP.</td></tr>
-            <tr><td><a href="#ws">WebSocket</a></td><td><code>wsAdapter</code></td><td>WebSocket</td><td>serverStream · bidi</td><td>low-latency or two-way streams (chat, presence).</td></tr>
+            <tr><td><a href="#ws">WebSocket</a></td><td><code>wsAdapter</code></td><td>WebSocket</td><td>serverStream</td><td>low-latency live events. For bytes both ways, openChannel.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1276,9 +1276,9 @@ for await (const tick of api.live(watchPrices, { symbol: "KZ" })) {
     <!-- ===================== STREAMING: WebSocket ===================== -->
     <section class="doc" id="ws">
       <p class="eyebrow">Streaming · WebSocket</p>
-      <h2>WebSocket — two-way, low latency</h2>
-      <p class="sub">Bidirectional streams (chat, presence, live cursors) over a single socket, with the
-        auth credential sent as the first frame.</p>
+      <h2>WebSocket — live events, low latency</h2>
+      <p class="sub">One request, then a stream of events (chat, presence, live cursors) over a single socket,
+        with the auth credential sent as the first frame.</p>
       <figure class="code"><figcaption><span class="fname">ws.ts</span><button class="copy">Copy</button></figcaption>
 <pre><code>import { wsAdapter, createRpcClient, method } from "@dxjs/transport";
 
@@ -1443,9 +1443,9 @@ const users = await api.call("listUsers", { q: "ana" });   // validated before i
     "BE Backend · a SOAP endpoint (zero deps)": '<span class="n">BE</span> Backend · um endpoint SOAP (0 deps)',
     "FE Frontend · dxjs soapAdapter": '<span class="n">FE</span> Frontend · dxjs soapAdapter',
     "node soap-server.js · listens on :8000": "node soap-server.js · escuta em :8000",
-    "WebSocket — two-way, low latency": "WebSocket — dois sentidos, baixa latência",
-    "Bidirectional streams (chat, presence, live cursors) over a single socket, with the auth credential sent as the first frame.":
-      "Streams bidireccionais (chat, presença, cursores ao vivo) sobre um único socket, com a credencial de autenticação enviada no primeiro frame.",
+    "WebSocket — live events, low latency": "WebSocket — eventos ao vivo, baixa latência",
+    "One request, then a stream of events (chat, presence, live cursors) over a single socket, with the auth credential sent as the first frame.":
+      "Um pedido e depois um fluxo de eventos (chat, presença, cursores ao vivo) sobre um único socket, com a credencial de autenticação enviada no primeiro frame.",
     "→Have a .proto? @dxjs/proto's protoServices(...) turns the service into typed descriptors — no hand-written method() calls.":
       '<span class="arrow">→</span><span>Tens um <code>.proto</code>? O <code>protoServices(...)</code> do <code>@dxjs/proto</code> transforma o serviço em descritores tipados — sem chamadas <code>method()</code> escritas à mão.</span>',
     "→Running dxjs inside the backend binary (SSR, co-located)? embeddedAdapter hands every call to the host's dispatcher — same idea, backed by your real services.":
@@ -1520,7 +1520,6 @@ const users = await api.call("listUsers", { q: "ana" });   // validated before i
     "Typed JSON over HTTP — the everyday default.": "JSON tipado sobre HTTP — o padrão do dia-a-dia.",
     "Connect / gRPC-web unary (JSON).": "Connect / gRPC-web unário (JSON).",
     "Server-Sent Events — live server→client streams.": "Server-Sent Events — streams ao vivo servidor→cliente.",
-    "WebSocket — bidirectional, low-latency streams.": "WebSocket — streams bidireccionais de baixa latência.",
     "In-process handlers — tests, demos, a monolith.": "Handlers em processo — testes, demos, um monólito.",
     "dxjs running inside/next to the backend binary.": "dxjs a correr dentro/ao lado do binário do backend.",
     "→Browsers can't set an Authorization header on the WS handshake, so the credential is the first frame. Your server must authenticate it and emit nothing until it validates.":
@@ -1545,7 +1544,7 @@ const users = await api.call("listUsers", { q: "ana" });   // validated before i
     "a plain REST/JSON API — the default.": "uma API REST/JSON simples — o padrão.",
     "the backend is a gRPC service with Connect.": "o backend é um serviço gRPC com Connect.",
     "server→client live updates over plain HTTP.": "actualizações ao vivo servidor→cliente sobre HTTP simples.",
-    "low-latency or two-way streams (chat, presence).": "streams de baixa latência ou bidireccionais (chat, presença).",
+    "low-latency live events. For bytes both ways, openChannel.": "eventos ao vivo com baixa latência. Para bytes nos dois sentidos, openChannel.",
     "tests, demos, or a monolith before it splits.": "testes, demos, ou um monólito antes de se dividir.",
     "dxjs runs inside/next to the backend (SSR).": "dxjs corre dentro/ao lado do backend (SSR).",
     "Need unary over one transport and streams over another? composeTransport(unary, stream) stitches them into one client — exactly what the SSE example does with REST + SSE.":

@@ -10,6 +10,9 @@ import { component, mount, createRouter } from "@dxjs/component";
 import { createClient, resource, createLiveSource } from "@dxjs/transport";
 import { createQueryClient, query } from "@dxjs/query";
 import { createForm, problemErrors } from "@dxjs/forms";
+import { openChannel, type Channel } from "@dxjs/transport/channel";
+import { createFetchLiveSource } from "@dxjs/transport/live-source";
+import { createScreenTerminal } from "@dxjs/terminal/screen";
 
 // --- core: signals are callable + have typed methods ----------------------
 const n = signal(0);
@@ -125,3 +128,12 @@ enc.setValue(`linhas.${at(1)}.qtd`, 2);
 void [_qtd, _nif, _rows, _keys];
 
 export { _peeked, _loading, _data, _valid };
+
+// --- entry points of their own ----------------------------------------------
+const why: unknown = createFetchLiveSource("/events").error();
+export async function consoleOf(ticket: string): Promise<void> {
+  const channel: Channel = await openChannel("/console", { ticket: async () => ticket });
+  const term = createScreenTerminal({ onData: (b) => channel.send(b) });
+  for await (const frame of channel) term.write(frame);
+}
+void why;

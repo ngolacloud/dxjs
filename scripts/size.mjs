@@ -146,7 +146,16 @@ let failed = 0;
   }
 }
 
-for (const { name, entry, budget } of BUDGETS) {
+// Entry points of their own (`@dxjs/x/y`), so that the package's main entry does not
+// carry them: measured + ~30%, rounded up to 256 B. Each counts what it imports from
+// its own package, because that is what an app that uses only it pays.
+const SUBPATHS = [
+  { name: "@dxjs/transport/live-source", entry: "packages/transport/src/live-source.ts", budget: 4352 }, // ADR 0029
+  { name: "@dxjs/transport/channel", entry: "packages/transport/src/channel.ts", budget: 1792 }, // ADR 0030
+  { name: "@dxjs/terminal/screen", entry: "packages/terminal/src/screen.ts", budget: 8704 }, // ADR 0035
+];
+
+for (const { name, entry, budget } of [...BUDGETS, ...SUBPATHS]) {
   let gz;
   let label;
   if (esbuild) {

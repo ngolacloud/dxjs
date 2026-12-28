@@ -12,6 +12,9 @@
 //   requestId   the server's id for THIS request (x-request-id, request_id)
 //   traceId     the distributed trace it belongs to — never the same field
 //   retryAfterMs the server's Retry-After, parsed
+//   status      the HTTP status, when an HTTP response said no — on a stream too
+//   body, problem  that response's body, and the same body as an RFC 9457 problem
+//               (ADR 0029)
 //
 // Errors are tagged where they happen, by the code that knows what happened: a
 // rejected `fetch()` is the network; a `TypeError` thrown anywhere else is a bug,
@@ -51,6 +54,13 @@ export interface TransportFailure extends Error {
   requestId?: string;
   traceId?: string;
   retryAfterMs?: number;
+  /** The HTTP status, when the failure is an HTTP answer. A call and a stream
+   *  carry it alike, so `e.status === 410` reads the same for both (ADR 0029). */
+  status?: number;
+  /** The body of that answer: parsed JSON, else the text. */
+  body?: unknown;
+  /** The body, when it is an RFC 9457 problem. */
+  problem?: ProblemDetails;
 }
 
 /** Kinds that a later attempt may not hit again. Says nothing about whether

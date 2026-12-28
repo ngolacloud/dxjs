@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { start } from "./server.mjs";
+import "./screen.test.mjs"; // so that every run of this file, in CI too, has it
 
 test("dxjs runs under a strict CSP in Chrome (no eval, no inline, XSS-safe)", async () => {
   const { server, port } = await start(0);

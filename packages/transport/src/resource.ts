@@ -5,11 +5,14 @@
 // guard ensures a late/stale response can never overwrite a newer one. On owner
 // dispose (unmount) the in-flight request is aborted.
 
-import { signal, effect, onCleanup, untrack, type Accessor } from "@dxjs/core";
+import { signal, effect, batch, onCleanup, untrack, type Accessor } from "@dxjs/core";
 import { type ResilienceOptions, attemptSignal, backoffDelay } from "./retry.ts";
 
 export interface Resource<T> extends Accessor<T | undefined> {
+  /** True from the start of an attempt to its outcome. */
   loading: Accessor<boolean>;
+  /** What the last finished attempt failed with. It stays while the next attempt
+   *  runs, and goes when one succeeds. For "trying again", read `loading()` too. */
   error: Accessor<unknown>;
   refetch(): void;
 }
@@ -39,22 +42,26 @@ export function resource<T>(
 
   const run = (): void => {
     const my = ++gen;
-    if (controller) controller.abort();
+    controller?.abort();
     controller = new AbortController();
     const outer = controller.signal;
     // Writes are untracked so they don't make the effect depend on its own state.
-    untrack(() => {
-      loading.set(true);
-      error.set(undefined);
-    });
+    // The last error stays, like the last value, until an attempt succeeds: an
+    // outage must not look over each time a view tries again (#85).
+    untrack(() => loading.set(true));
     // `outer` cancels the whole resource (refetch/dispose); a per-attempt
     // timeout only cancels one try and is retried while budget remains.
     const attempt = (n: number): void => {
       fetcher(attemptSignal(outer, timeout) ?? outer).then(
         (v) => {
           if (my !== gen || outer.aborted) return;
-          data.set(v);
-          loading.set(false);
+          // One batch: nobody sees the new value with the old error, nor the end of
+          // the attempt with the state from before it.
+          batch(() => {
+            data.set(v);
+            error.set(undefined);
+            loading.set(false);
+          });
         },
         (e) => {
           if (my !== gen || outer.aborted) return;
@@ -64,8 +71,10 @@ export function resource<T>(
             });
             return;
           }
-          error.set(e);
-          loading.set(false);
+          batch(() => {
+            error.set(e);
+            loading.set(false);
+          });
         },
       );
     };
@@ -73,12 +82,10 @@ export function resource<T>(
   };
 
   // Re-run when a dependency read synchronously inside `fetcher` changes.
-  effect(() => {
-    run();
-  });
+  effect(run);
   onCleanup(() => {
     gen++;
-    if (controller) controller.abort();
+    controller?.abort();
   });
 
   const accessor = (() => data()) as Resource<T>;

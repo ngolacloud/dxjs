@@ -1,0 +1,25 @@
+15,23
+[31mTasks:[1m[39m   3 [0m[31mtotal,[1m[39m   1 [0m[31mrunning,[1m[39m   2 [0m[31msleeping,[1m[39m   0 [0m[31mstopped,[1m[39m   0 [0m[31mzombie[39m
+[31m%Cpu(s):[1m[39m 36.5 [0m[31mus,[1m[39m  1.8 [0m[31msy,[1m[39m  0.0 [0m[31mni,[1m[39m 61.1 [0m[31mid,[1m[39m  0.0 [0m[31mwa,[1m[39m  0.0 [0m[31mhi,[1m[39m  0.7 [0m[31msi,[1m[39m  0.0 [0m[31mst[39m
+[31mMiB Mem :[1m[39m   5922.5 [0m[31mtotal,[1m[39m   2075.2 [0m[31mfree,[1m[39m   1999.2 [0m[31mused,[1m[39m   2581.2 [0m[31mbuff/cache[39m
+[31mMiB Swap:[1m[39m   1024.0 [0m[31mtotal,[1m[39m      8.7 [0m[31mfree,[1m[39m   1015.3 [0m[31mused.[1m[39m   3923.3 [0m[31mavail Mem [39m
+
+[7m[33m    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+[0m[31m      1 root      20   0    4468   3432   2904 S [1m  0.0 [0m[31m  0.1   0:00.02 bash
+      9 root      20   0    2660   1448   1352 S [1m  0.0 [0m[31m  0.0   0:00.00 sleep
+[1m     10 root      20   0    9068   4788   2688 R   0.0   0.1   0:00.00 top
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[32mguest@vm[0m:/tmp#
