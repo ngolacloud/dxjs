@@ -61,5 +61,5 @@ The items of an array, and values past 8 levels. The server stays the authority.
   - with `strict: true`, a body field with a parameter's name now throws.
 - The generated type of a body verb now includes its query parameters. Run
   `dxcontract sync` again.
-- **Size.** The main entry stays in its budget of 2304 B (2296 B measured), after its
+- **Size.** The main entry stays in its budget of 2304 B (2290 B measured), after its
   repeated code was joined.

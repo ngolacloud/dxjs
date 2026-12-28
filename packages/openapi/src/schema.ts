@@ -87,9 +87,8 @@ export function unsupportedPattern(src: string): string | null {
 // Kept for as long as the schema it is in: patterns come from data (N5).
 const compiled = new WeakMap<JsonSchema, RegExp | null>();
 function safePattern(schema: JsonSchema, src: string): RegExp | null {
-  let re = compiled.get(schema);
-  if (re === undefined) compiled.set(schema, (re = unsupportedPattern(src) ? null : new RegExp(src)));
-  return re;
+  if (!compiled.has(schema)) compiled.set(schema, unsupportedPattern(src) ? null : new RegExp(src));
+  return compiled.get(schema)!;
 }
 
 /** Follow `$ref`, and read `{ anyOf: [T, { type: "null" }] }`, in either order, as a

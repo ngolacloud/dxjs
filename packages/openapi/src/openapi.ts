@@ -98,13 +98,13 @@ export function openapi(doc: OpenApiDocument, { strict, compile = compileValidat
         method: id,
         wire: {
           http: {
-            path: inPath.length ? (req: unknown) => path.replace(/{([^{}]+)}/g, (_, k: string) => encodeURIComponent(String((req as Record<string, unknown> | undefined)?.[k] ?? ""))) : path,
+            path: inPath[0] ? (req: unknown) => path.replace(/{([^{}]+)}/g, (_, k: string) => encodeURIComponent(String((req as Record<string, unknown> | undefined)?.[k] ?? ""))) : path,
             // With a body, the query is what the document puts there; without, all but the path.
             method: verb.toUpperCase(),
-            query: apart.length ? (req: unknown) => only(req, (k) => apart.includes(k) === hasBody) : !hasBody,
+            query: apart[0] ? (req: unknown) => only(req, (k) => apart.includes(k) === hasBody) : !hasBody,
             body: params.length && ((req: unknown) => {
               const rest = only(req, (k) => fields[k] || !params.includes(k));
-              return op.requestBody || Object.keys(rest).length ? rest : undefined;
+              return op.requestBody || Object.keys(rest)[0] ? rest : undefined;
             }),
           },
         },
@@ -127,9 +127,8 @@ export function openapi(doc: OpenApiDocument, { strict, compile = compileValidat
   return {
     methods,
     method(id) {
-      const m = methods[id];
-      if (!m) throw new Error(`openapi: no operation "${id}"`);
-      return m;
+      if (methods[id]) return methods[id];
+      throw new Error(`openapi: no operation "${id}"`);
     },
     validator: (id) => validators[id] ?? (() => ({})),
     problems,
