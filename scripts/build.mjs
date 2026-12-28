@@ -12,9 +12,10 @@
 // Packages are built in DEPENDENCY ORDER so that when tsc emits a package's
 // declarations, every @dxjs dependency already exposes its dist/index.d.ts.
 import { build } from "esbuild";
-import { mkdirSync, copyFileSync, existsSync } from "node:fs";
+import { mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { scopeCss } from "./scope-css.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const common = { bundle: true, minify: true, format: "esm", platform: "browser", target: "es2021", legalComments: "none" };
@@ -70,6 +71,10 @@ for (const { name, platform, external = [], entries = ["index"] } of PKGS) {
   execFileSync(TSC, ["-p", join(dir, "tsconfig.json")], { cwd: ROOT, stdio: "inherit" });
   console.log(`built @dxjs/${name} → ${entries.map((e) => `dist/${e}.js`).join(" + ")} + .d.ts`);
 }
+
+// The kit's stylesheet for a page that already has classes named dx-* (ADR 0034).
+writeFileSync(join(ROOT, "packages/ui/dist/ui.scoped.css"), scopeCss(readFileSync(join(ROOT, "packages/ui/ui.css"), "utf8")));
+console.log("built packages/ui/dist/ui.scoped.css");
 
 // CDN / vanilla bundles: single-file ESM for direct browser use WITHOUT a bundler
 // (open an .html, no build). Fully bundled (no externals). Copied into e2e/csp so
