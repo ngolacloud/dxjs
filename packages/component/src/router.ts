@@ -71,6 +71,9 @@ type HrefArgs<P extends string> = string extends P
     ? []
     : [params: PathParams<P>];
 
+/** The param a segment of a pattern introduces: `:id` is "id", `*` is "rest"; "" for neither. */
+const nameOf = (seg: string): string => (seg[0] === ":" ? seg.slice(1) : seg === "*" ? "rest" : "");
+
 /** Build a URL from a route pattern: each value is encoded, so it cannot add a
  *  path segment, a query or a fragment, and the router reads back exactly that
  *  value. `*` takes `rest`, whose slashes are kept. A missing param throws: the
@@ -84,7 +87,7 @@ export function href<P extends string>(pattern: P, ...[params]: HrefArgs<P>): st
   return pattern
     .split("/")
     .map((seg) => {
-      const name = seg[0] === ":" ? seg.slice(1) : seg === "*" ? "rest" : "";
+      const name = nameOf(seg);
       if (!name) return seg;
       const v = (params as Record<string, unknown> | undefined)?.[name];
       // Missing, or a name only inherited from Object.prototype ("constructor").
@@ -114,6 +117,10 @@ export interface Route {
    *  chain start together. A guard therefore cannot read `ctx.data()`. */
   loader?: (ctx: RouteContext) => unknown | Promise<unknown>;
   guard?: Guard;
+  /** `document.title` while this route is on screen. A function may read
+   *  `ctx.data()` or a translation: the title follows. The deepest level that has
+   *  one wins. */
+  title?: string | ((ctx: RouteContext) => string);
   /** Child routes, mounted into this route's `Outlet()` (makes it a layout). */
   children?: Route[];
 }
@@ -121,6 +128,11 @@ export interface Route {
 export interface RouterOptions {
   /** Path to redirect to when nothing matches or a guard blocks. */
   fallback?: string;
+  /** After a navigation (a link, `navigate`, back or forward), move the focus to the
+   *  first element that matches in the part of the page that changed: `true` is
+   *  "h1". A screen reader then says the new page, and Tab starts from it. Not on the
+   *  first load, and not when no level is mounted (only the query changed). */
+  focus?: boolean | string;
 }
 
 /** One level of the matched chain (root layout first, leaf last). */
@@ -162,6 +174,8 @@ interface RouterCtxValue {
   depth: number;
   /** Report why a level could not be shown (a lazy chunk that failed). */
   fail: (e: unknown) => void;
+  /** A level is mounted in `host`. */
+  shown: (lvl: MatchLevel, host: Element) => void;
 }
 const RouterContext = createContext<RouterCtxValue | null>(null);
 
@@ -169,24 +183,23 @@ const RouterContext = createContext<RouterCtxValue | null>(null);
 // is NOT remounted (shared-layout preservation). The router's outlet uses it at
 // depth 0, a layout's Outlet() at its own depth. Must run inside an owner.
 function mountAt(host: Element, rc: RouterCtxValue): void {
-  let disposeCur: (() => void) | null = null;
-  let curKey: string | null | undefined = undefined;
+  let disposeCur: (() => void) | undefined;
+  let curKey: string | undefined;
   let gen = 0;
   const stop = effect(() => {
     const lvl = rc.matches()[rc.depth];
-    const key = lvl ? lvl.key : null;
+    const key = lvl?.key;
     if (key === curKey) return; // same identity → keep this level mounted
     curKey = key;
     const token = ++gen;
-    if (disposeCur) {
-      disposeCur();
-      disposeCur = null;
-    }
+    disposeCur?.();
+    disposeCur = undefined;
     if (!lvl) return;
     const childCtx: RouterCtxValue = { ...rc, depth: rc.depth + 1 };
     const place = (comp: Component<RouteContext>): void => {
       if (token !== gen) return;
       disposeCur = provide(RouterContext, childCtx, () => mount(comp, host, lvl.ctx));
+      rc.shown(lvl, host);
     };
     if (lvl.route.component) place(lvl.route.component);
     else if (lvl.route.load) {
@@ -204,7 +217,7 @@ function mountAt(host: Element, rc: RouterCtxValue): void {
   });
   onCleanup(() => {
     stop();
-    if (disposeCur) disposeCur();
+    disposeCur?.();
   });
 }
 
@@ -216,32 +229,17 @@ interface Flat {
   levelNames: string[][];
 }
 
-function ownNames(path: string): string[] {
-  const names: string[] = [];
-  for (const seg of path.split("/")) {
-    if (seg.startsWith(":")) names.push(seg.slice(1));
-    else if (seg === "*") names.push("rest");
-  }
-  return names;
-}
-
-function joinPath(prefix: string, path: string): string {
-  const a = prefix.replace(/\/+$/, "");
-  const b = path.replace(/^\/+/, "");
-  return b ? a + "/" + b : a || "/";
-}
-
 /** Depth-first flatten the route tree into one entry per LEAF (a route with no
  *  children), carrying its full pattern and ancestor chain. */
 function flatten(routes: Route[], prefix: string, chain: Route[]): Flat[] {
   const out: Flat[] = [];
   for (const r of routes) {
-    const full = joinPath(prefix, r.path);
+    const full = prefix + "/" + r.path; // `compile` skips the empty segments
     const nextChain = [...chain, r];
     if (r.children?.length) {
       out.push(...flatten(r.children, full, nextChain));
     } else {
-      out.push({ chain: nextChain, pattern: full, levelNames: nextChain.map((c) => ownNames(c.path)) });
+      out.push({ chain: nextChain, pattern: full, levelNames: nextChain.map((c) => c.path.split("/").map(nameOf).filter(Boolean)) });
     }
   }
   return out;
@@ -251,7 +249,7 @@ function compile(pattern: string): RegExp {
   let rx = "^";
   for (const seg of pattern.split("/")) {
     if (seg === "") continue;
-    rx += "/" + (seg.startsWith(":") ? "([^/]+)" : seg === "*" ? "(.*)" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    rx += "/" + (seg[0] === ":" ? "([^/]+)" : seg === "*" ? "(.*)" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   }
   return new RegExp(rx + "/?$");
 }
@@ -261,10 +259,7 @@ interface Compiled extends Flat {
   names: string[];
 }
 
-function getLocation(): { pathname: string; search: string } {
-  const loc = (globalThis as { location?: { pathname: string; search: string } }).location;
-  return { pathname: loc?.pathname ?? "/", search: loc?.search ?? "" };
-}
+const thenable = <T>(x: T | Promise<T>): x is Promise<T> => typeof (x as Promise<T> | undefined)?.then === "function";
 
 /** Create a router over the given (possibly nested) routes. Resolves eagerly. */
 export function createRouter(routes: Route[], options: RouterOptions = {}): Router {
@@ -285,6 +280,26 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   };
   // Each level's AbortController, kept off the public MatchLevel shape.
   const ctls = new WeakMap<MatchLevel, AbortController>();
+  // The levels mounted so far, root first: a lazy one is not until its chunk is here.
+  const mounted = signal<MatchLevel[]>([]);
+  const stopTitle = effect(() => {
+    const l = mounted().filter((x) => x.route.title).pop();
+    const title = l?.route.title;
+    if (title) document.title = typeof title === "string" ? title : title(l!.ctx);
+  });
+  // What to focus once the navigation is on screen, if anything.
+  let focus: string | false | undefined;
+  let started = false;
+  const shown = (l: MatchLevel, host: Element): void => {
+    mounted.set(matchesSig.peek().filter((x) => x === l || mounted.peek().includes(x)));
+    // A nested level mounts before its layout is in the document: the layout looks for both.
+    const el = focus && host.isConnected && host.querySelector<HTMLElement>(focus);
+    if (el) {
+      focus = "";
+      if (el.tabIndex < 0) el.setAttribute("tabindex", "-1"); // focusable by script, not a Tab stop
+      el.focus();
+    }
+  };
   // Swap the chain on screen, aborting every level that leaves it (RT-03).
   const commit = (next: MatchLevel[]): void => {
     for (const l of matchesSig.peek()) if (!next.includes(l)) ctls.get(l)?.abort();
@@ -317,9 +332,9 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       loads[i] = loader && (() => {
         try {
           const out = loader(ctx);
-          if (out && typeof (out as Promise<unknown>).then === "function") {
+          if (thenable(out)) {
             // A rejection caused by our own abort is a cancel, not a failure to show.
-            (out as Promise<unknown>).then((v) => data.set(v), (e) => ctl.signal.aborted || error.set(e));
+            out.then((v) => data.set(v), (e) => ctl.signal.aborted || error.set(e));
           } else {
             data.set(out);
           }
@@ -334,7 +349,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       return level;
     });
     // The loaders from level `from` down start together (in parallel), root first.
-    return { levels, load: (from) => loads.forEach((run, i) => i >= from && run?.()) };
+    return { levels, load: (from) => loads.slice(from).forEach((run) => run?.()) };
   }
 
   // Guards may redirect, and a redirect resolves again: two guards sending the user
@@ -344,8 +359,12 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   const resolve = (hops = 0): void => {
     drop?.();
     settle();
-    if (hops === 0) errorSig.set(undefined);
-    const { pathname, search } = getLocation();
+    if (hops === 0) {
+      errorSig.set(undefined);
+      focus = started && (options.focus === true ? "h1" : options.focus);
+    }
+    // No location on a server: "/".
+    const { pathname = "/", search = "" } = (globalThis as { location?: Partial<Location> }).location ?? {};
     const query = new URLSearchParams(search);
     const fallback = (blocked: boolean): void => {
       if (options.fallback && pathname !== options.fallback) go(options.fallback, true, hops + 1);
@@ -382,10 +401,10 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
       const walk = (from: number): void => {
         for (let i = from; i < levels.length; i++) {
           const verdict = levels[i]!.route.guard?.(levels[i]!.ctx);
-          if (typeof (verdict as Promise<unknown> | undefined)?.then === "function") {
+          if (thenable(verdict)) {
             drop = release;
             pendingSig.set(true);
-            (verdict as Promise<boolean | string>).then(
+            verdict.then(
               (v) => drop === release && (settle(), judge(v) && walk(i + 1)),
               (e) => drop === release && (settle(), errorSig.set(e), judge(false)),
             );
@@ -409,8 +428,7 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   };
 
   function go(to: string, replace: boolean | undefined, hops: number): void {
-    const hist = (globalThis as { history?: History }).history;
-    if (hist) hist[replace ? "replaceState" : "pushState"](null, "", to);
+    (globalThis as { history?: History }).history?.[replace ? "replaceState" : "pushState"](null, "", to);
     resolve(hops);
   }
   function navigate(to: string, opts: { replace?: boolean } = {}): void {
@@ -418,15 +436,15 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
   }
 
   const onPop = (): void => resolve();
-  const win = (globalThis as { addEventListener?: typeof addEventListener }).addEventListener
-    ? (globalThis as unknown as Window)
-    : undefined;
-  if (win) win.addEventListener("popstate", onPop);
+  // Absent on a server, where the router resolves once and listens to nothing.
+  const win = globalThis as unknown as Partial<Window>;
+  win.addEventListener?.("popstate", onPop);
   resolve();
+  started = true;
 
   function outlet(host: Element): () => void {
     return createRoot((dispose) => {
-      mountAt(host, { matches: () => matchesSig(), depth: 0, fail: (e) => errorSig.set(e) });
+      mountAt(host, { matches: () => matchesSig(), depth: 0, fail: (e) => errorSig.set(e), shown });
       return dispose;
     });
   }
@@ -445,10 +463,11 @@ export function createRouter(routes: Route[], options: RouterOptions = {}): Rout
     pending: () => pendingSig(),
     outlet,
     dispose() {
-      if (win) win.removeEventListener("popstate", onPop);
+      win.removeEventListener?.("popstate", onPop);
       drop?.(); // a verdict still on its way lands nowhere
       settle();
       commit([]);
+      stopTitle();
     },
   };
 }

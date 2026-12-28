@@ -37,7 +37,7 @@ export function defineElement(
   const registry = (globalThis as { customElements?: CustomElementRegistry }).customElements;
   if (!registry || registry.get(tag)) return;
   const attrs = options.attributes ?? [];
-  const shadow = options.shadow;
+  const { shadow } = options;
 
   class DxElement extends HTMLElement {
     static get observedAttributes(): string[] {
