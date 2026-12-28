@@ -250,3 +250,36 @@ test("installing one tarball alone goes to the registry for the @dxjs packages i
   assert.notEqual(r.status, 0, "a lone @dxjs/ui tarball installed without its @dxjs dependencies");
   assert.match(r.stdout + r.stderr, /127\.0\.0\.1:9|ECONNREFUSED/, "the failure must come from the @dxjs registry lookup");
 });
+
+/** Install tarballs in a new project, with the line the README gives for `.npmrc`. */
+function installOnly(dir, names) {
+  const cwd = join(work, dir);
+  mkdirSync(cwd);
+  writeFileSync(join(cwd, "package.json"), JSON.stringify({ name: dir, private: true }));
+  writeFileSync(join(cwd, ".npmrc"), NPMRC);
+  const files = names.map((n) => join(work, "tgz", packed.find((p) => p.name === n).filename));
+  return { cwd, ...spawnSync(NPM, ["install", "--prefer-online", "--loglevel=error", ...files], { cwd, encoding: "utf8" }) };
+}
+
+test("one sibling left out fails the install, and names it (#84)", () => {
+  const r = installOnly("missing", ["@dxjs/core", "@dxjs/component"]); // component also needs dom
+  assert.notEqual(r.status, 0, "the install went on without @dxjs/dom");
+  assert.match(r.stdout + r.stderr, /127\.0\.0\.1:9\/@dxjs(%2f|\/)dom/i, "npm asked the @dxjs registry for the one that is missing");
+  assert.ok(!existsSync(join(r.cwd, "node_modules/@dxjs/dom")), "and nothing took its place");
+});
+
+test("every install command in the docs lists all the siblings it needs (#84)", () => {
+  assert.ok(readFileSync(join(ROOT, "README.md"), "utf8").includes(NPMRC.split("\n")[0]), "the README gives the .npmrc line these tests use");
+  const siblings = (n) => Object.keys(JSON.parse(readFileSync(join(ROOT, "packages", n, "package.json"), "utf8")).dependencies ?? {}).filter((d) => d.startsWith("@dxjs/")).map((d) => d.slice(6));
+  const files = ["README.md", ...readdirSync(join(ROOT, "packages")).map((d) => `packages/${d}/README.md`)].filter((f) => existsSync(join(ROOT, f)));
+  let commands = 0;
+  for (const f of files) {
+    for (const [, list] of readFileSync(join(ROOT, f), "utf8").matchAll(/npm install https:\S+\/dxjs-\{([\w,-]+)\}/g)) {
+      commands++;
+      const names = list.split(",");
+      const missing = names.flatMap(siblings).filter((d) => !names.includes(d));
+      assert.deepEqual(missing, [], `${f}: npm install dxjs-{${list}}`);
+    }
+  }
+  assert.ok(commands >= 2, `only ${commands} commands were read`);
+});

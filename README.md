@@ -32,6 +32,20 @@ the npm registry** — the `@dxjs` name there belongs to an unrelated project, s
 npm install https://github.com/ngolacloud/dxjs/releases/download/v1.5.0/dxjs-{core,dom,component}-1.5.0.tgz
 ```
 
+**List every `@dxjs/*` package you need, and the ones they need.** Each package names its
+siblings by version, so npm looks for one you left out in the public registry, where the
+name is not ours. Today that stops the install; if the other project ever publishes the
+same version number, it would install that code with no error. This line in the project's
+`.npmrc` closes it, because npm then has nowhere to look:
+
+```ini
+@dxjs:registry=http://127.0.0.1:9/
+```
+
+With it, a sibling you forgot always fails the install (`ECONNREFUSED 127.0.0.1:9`), on
+your machine and in CI. The siblings of a package are in `dependencies` in
+[`packages/<name>/package.json`](packages).
+
 See **[`DESIGN.md`](DESIGN.md)** for the full technical design (reactivity model,
 rendering, component model, transport REST/gRPC/SSE, SSR/edge, security, build).
 

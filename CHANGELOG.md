@@ -6,7 +6,60 @@ all `@dxjs/*` packages share one version line.
 
 ## Unreleased
 
+### Behaviour that changes
+
+Each of these corrects something, and can still change what an application does today.
+
+- **A stream with `reconnect` now ends when the server refuses it** (#90, ADR 0029). A
+  401, 403, 404 or 410 used to be repeated for ever, in silence. Now
+  `sseAdapter({ reconnect: true })` throws, with `status`, `body` and `problem`. The
+  network, a 5xx, a 408 and a 429 still reconnect.
+  *To migrate:* catch around the loop. After a 401, renew the session and open again;
+  after a 410, read everything again and open without `lastEventId`.
+  [`packages/transport/README.md`](packages/transport/README.md) has the loop.
+- **The error of an `sseAdapter` stream says `retryable: true` for an outage.** It said
+  `false`.
+- **`resource().error()` stays until an attempt succeeds** (#85). It was cleared at the
+  start of each attempt, so an outage flickered.
+  *To migrate:* read `loading()` to tell an attempt in course from a failure.
+- **`@dxjs/openapi` sends each parameter once, where the document says** (#95, ADR 0031).
+  A path parameter is no longer repeated in the body or the query, and an `in: query`
+  parameter of a POST, PUT or PATCH goes in the query. An operation with no
+  `requestBody` sends no body when nothing is left for it.
+  *To migrate:* a server that read a path parameter in the body has to read it in the
+  path. A transport adapter of your own over `wire.http` has to accept a function in
+  `query` and call `body` when it is there. Run `dxcontract sync` again.
+- **A body field with the name of a parameter is listed in `api.problems`**, and throws
+  with `strict: true`. It is still sent in both places.
+- **A required field that may be `null` accepts `null`** (#89). It was "is required".
+- **`setLocale` in `@dxjs/i18n` returns a promise** (#87, ADR 0032). It still switches at
+  once for a locale with no loader. Messages added by writing into the object given to
+  `createI18n` are no longer seen: use `addMessages`.
+
 ### Added
+
+- **Refusals and answers in full** (#90, #94, ADR 0029). Every HTTP failure, on a call or
+  a stream, has `status`, `body` and `problem` (RFC 9457). `onResponse` in the call
+  context gives the status and headers of a success, such as the `Location` of a 202.
+  `onEventId` and `lastEventId` give a stream's cursor to the caller.
+- **`@dxjs/transport/live-source`: `createFetchLiveSource`** (#93, ADR 0029), a live source
+  that says why it stopped and can renew the session.
+- **`@dxjs/transport/channel`: `openChannel`** (#97, ADR 0030), raw frames both ways over a
+  WebSocket, with a single-use ticket in the first frame instead of the URL. `wsAdapter`
+  takes `ticketIn: "message"` for the same.
+- **`@dxjs/terminal/screen`: a terminal for a console or a shell** (#91, ADR 0035). A grid
+  with 16, 256 and true colours, the alternate screen, history, every key as bytes, a
+  readable copy for a screen reader, and Ctrl+Shift+Enter to leave with the keyboard.
+  The line mode does not change.
+- **`dxcontract` accepts `anyOf` of a schema and `null`, and maps** (#89, ADR 0031).
+- **`@dxjs/openapi/deep`: validation inside objects**, with a stable `code` for each failure
+  and your own texts (#96, ADR 0031). Off unless you turn it on.
+- **Plurals and dictionaries on demand in `@dxjs/i18n`** (#87, ADR 0032): `classes_one`,
+  `classes_other`, `loaders`, `addMessages`.
+- **The router sets the title and moves the focus** (#98, ADR 0033): `title` on a route,
+  and `createRouter(routes, { focus: true })`.
+- **`@dxjs/ui/ui.scoped.css`** (#86, ADR 0034): the kit inside `.dxjs-root`, on a page that
+  has `dx-` classes of its own.
 
 - **`iconButton` in `@dxjs/ui`: a button with only an icon, and its name as a
   tooltip** (#74).
@@ -80,6 +133,15 @@ all `@dxjs/*` packages share one version line.
   synchronous `onValid`, the submit still runs in the same tick.
 
 ### Fixed
+
+- **A light accent stays readable** (#99). Rules of `ui.css` that wrote white on the accent
+  now read `--dx-accent-ink`, and the danger fill has `--dx-neg-ink`. The tooltip is
+  readable when dark comes from the system.
+- **An empty class in a `pattern` no longer hides the rest of it.** `[]|^(a+)+$|[x]` passed
+  the check of ADR 0020 and could freeze the page. It is now refused and reported.
+- **`import "@dxjs/ui/ui.css"` resolves** (#86). The package did not export it.
+- **The README says to list every sibling package, and how to make npm never ask the public
+  registry for one** (#84).
 
 - **A bearer that comes through an adapter stays on the trusted origin (F15).**
   The H4 guard kept `options.auth` off a cross-origin URL, but `restAdapter` put
