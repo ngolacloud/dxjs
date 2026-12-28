@@ -34,13 +34,13 @@ const PKGS = [
   { name: "component" },
   { name: "terminal" }, // deps: core, dom
   { name: "server" },
-  { name: "transport" },
+  { name: "transport", entries: ["index", "live-source", "channel"] }, // ADR 0029, ADR 0030
   { name: "edge", platform: "node" }, // node:http2 / node:http — server/edge runtimes only
   { name: "dev", platform: "node", external: ["esbuild"] }, // node tool: node:* + esbuild peer
   { name: "query" },
   { name: "stream" }, // deps: core
   { name: "forms" },
-  { name: "openapi", entries: ["index", "codegen"] }, // deps: transport; codegen = the dxcontract generator (T-06)
+  { name: "openapi", entries: ["index", "codegen", "deep"] }, // deps: transport; codegen = the dxcontract generator (T-06); deep = ADR 0031
   { name: "soap" }, // deps: transport
   { name: "proto" }, // deps: transport
   { name: "seiva" }, // deps: core, transport, query — after all three

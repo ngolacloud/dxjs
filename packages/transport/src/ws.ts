@@ -18,8 +18,13 @@ import {
   type CallCtx,
   type AuthToken,
   transportError,
+  resolveAuth,
+  parseJson,
+  STREAM_ONLY,
+  lacks,
 } from "./port.ts";
 import type { FailureKind } from "./errors.ts";
+import { withQuery } from "./rest.ts";
 
 export interface WsAdapterOptions {
   /** ws:// or wss:// base URL. */
@@ -43,6 +48,11 @@ export interface WsAdapterOptions {
    *  socket nor in a URL. A rejection fails the stream with the ticket channel's
    *  own error (a 401 stays `unauthorized`). Not combinable with `auth`. (R-05) */
   ticket?: (ctx: { signal?: AbortSignal }) => Promise<string>;
+  /** Where the ticket goes. `"url"` (default) lets the server refuse at the upgrade,
+   *  but a URL ends up in access logs and proxies. `"message"` keeps it out of the
+   *  URL: the FIRST frame is `{ type: "ticket", ticket }`, and the server must send
+   *  nothing until it accepts it. (#97, ADR 0030) */
+  ticketIn?: "url" | "message";
   /** Query parameter that carries the ticket. Default "ticket". */
   ticketParam?: string;
   /** Messages buffered for a consumer that has not read them yet. Past this the
@@ -52,17 +62,11 @@ export interface WsAdapterOptions {
 }
 
 /** A close code that is not an ordinary end, as a failure kind. */
-function closeKind(code: number): FailureKind {
+export function closeKind(code: number): FailureKind {
   if (code === 1008) return "forbidden"; // policy violation (e.g. auth rejected)
   if (code === 1011) return "server";
   if (code === 1001 || code === 1012 || code === 1013) return "unavailable";
   return "network"; // 1006 abnormal closure and the rest
-}
-
-/** Resolve a static or lazy credential to a non-empty string, else undefined. */
-function resolveAuth(auth: AuthToken | undefined): string | undefined {
-  const v = typeof auth === "function" ? auth() : auth;
-  return v || undefined;
 }
 
 /** An adapter whose `serverStream` opens a WebSocket, sends the request as JSON on
@@ -75,15 +79,13 @@ export function wsAdapter(options: WsAdapterOptions): Transport {
     throw transportError("invalid_argument", "wsAdapter: configure either `ticket` or `auth`, not both", "validation");
   }
   return {
-    caps: { serverStream: true, bidi: false, binary: false, inProcess: false },
-    unary(): Promise<never> {
-      throw transportError("unimplemented", "wsAdapter is stream-only; compose with restAdapter for unary");
-    },
+    caps: STREAM_ONLY,
+    unary: lacks("wsAdapter is stream-only; compose with restAdapter for unary"),
     async *serverStream<Req, Res>(_m: MethodDescriptor<Req, Res>, req: Req, ctx: CallCtx = {}): AsyncIterable<Res> {
       const WS = options.WebSocket ?? WebSocket;
       let url = options.url;
+      let ticket: string | undefined;
       if (options.ticket) {
-        let ticket: string;
         try {
           ticket = await options.ticket({ signal: ctx.signal });
         } catch (err) {
@@ -94,9 +96,10 @@ export function wsAdapter(options: WsAdapterOptions): Transport {
         if (typeof ticket !== "string" || !ticket) {
           throw transportError("unauthenticated", "wsAdapter: the ticket request returned no ticket", "unauthorized");
         }
-        const u = new URL(url);
-        u.searchParams.set(options.ticketParam ?? "ticket", ticket);
-        url = u.toString();
+        if (options.ticketIn !== "message") {
+          url = withQuery(url, { [options.ticketParam ?? "ticket"]: ticket });
+          ticket = undefined;
+        }
       }
       const ws = new WS(url, options.protocols);
       const maxQueue = options.maxQueue ?? 1000;
@@ -108,66 +111,54 @@ export function wsAdapter(options: WsAdapterOptions): Transport {
       let closed = false;
       let error: unknown;
 
-      const wake = (): void => {
-        const r = resolve;
-        resolve = undefined;
-        r?.();
+      const shut = (): void => {
+        try {
+          ws.close();
+        } catch {
+          /* already closing/closed */
+        }
+      };
+      // The stream is over: what is queued is still delivered, then `why` is thrown.
+      const end = (why?: unknown): void => {
+        error ??= why;
+        closed = true;
+        resolve?.();
       };
 
       ws.onopen = (): void => {
         // Authenticate FIRST (before the request): a configured credential must be
         // transmitted, not ignored (M9). The server validates this frame before
         // honouring the subscription request that follows.
+        if (ticket) ws.send(JSON.stringify({ type: "ticket", ticket }));
         const token = resolveAuth(options.auth);
         if (token) ws.send(JSON.stringify({ type: "authorization", authorization: "Bearer " + token }));
         // Send the request so the server can scope the subscription.
         ws.send(JSON.stringify(req));
       };
       ws.onmessage = (ev: MessageEvent): void => {
-        let parsed: unknown = (ev as { data?: unknown }).data;
-        try {
-          parsed = JSON.parse((ev as { data: string }).data);
-        } catch {
-          /* a non-JSON frame: yield the raw payload */
-        }
+        const data = (ev as { data: string }).data;
+        const parsed = parseJson(data, data); // a non-JSON frame: the raw payload
         if (closed) return;
         if (queue.length >= maxQueue) {
-          error = transportError("overflow", `WebSocket consumer fell ${maxQueue} messages behind`, "overflow");
-          closed = true;
-          try {
-            ws.close();
-          } catch {
-            /* already closing */
-          }
+          end(transportError("overflow", `WebSocket consumer fell ${maxQueue} messages behind`, "overflow"));
+          shut();
         } else {
           queue.push(parsed);
+          resolve?.();
         }
-        wake();
       };
       ws.onclose = (ev?: { code?: number; reason?: string }): void => {
         const code = ev?.code;
         // 1000 is a normal end and 1005 carries no status at all; our own abort is
         // not the server's doing. Anything else ended the stream under the reader.
-        if (!error && !ctx.signal?.aborted && typeof code === "number" && code !== 1000 && code !== 1005) {
-          error = transportError("stream", `WebSocket closed: ${code}${ev?.reason ? " " + ev.reason : ""}`, closeKind(code));
-        }
-        closed = true;
-        wake();
+        const bad = !ctx.signal?.aborted && typeof code === "number" && code !== 1000 && code !== 1005;
+        end(bad ? transportError("stream", `WebSocket closed: ${code}${ev?.reason ? " " + ev.reason : ""}`, closeKind(code)) : undefined);
       };
-      ws.onerror = (): void => {
-        error = error ?? transportError("stream", "WebSocket error", "network");
-        closed = true;
-        wake();
-      };
+      ws.onerror = (): void => end(transportError("stream", "WebSocket error", "network"));
 
       const onAbort = (): void => {
-        closed = true;
-        try {
-          ws.close();
-        } catch {
-          /* already closing/closed */
-        }
-        wake();
+        end();
+        shut();
       };
       if (ctx.signal) {
         if (ctx.signal.aborted) onAbort();
@@ -187,11 +178,7 @@ export function wsAdapter(options: WsAdapterOptions): Transport {
         if (error) throw error;
       } finally {
         ctx.signal?.removeEventListener("abort", onAbort);
-        try {
-          ws.close();
-        } catch {
-          /* already closing/closed */
-        }
+        shut();
       }
     },
   };

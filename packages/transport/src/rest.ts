@@ -27,6 +27,7 @@ import {
   parseRetryAfter,
   tagFailure,
 } from "./errors.ts";
+import { parseJson, type ResponseInfo } from "./port.ts";
 
 /** A non-2xx response. Carries the base failure fields (ADR 0017): `kind`,
  *  `retryable`, `requestId`, `traceId`, `retryAfterMs`, plus the parsed RFC 9457
@@ -61,6 +62,8 @@ export interface RequestOptions extends ResilienceOptions {
    *  origin, like `options.auth` (H4). Adapters pass `ctx.auth` here (F15). An
    *  `authorization` in `headers` is the caller's own choice and is sent as is. */
   auth?: string;
+  /** Called with the status and headers of a 2xx answer, before the call resolves. */
+  onResponse?: (res: ResponseInfo) => void;
 }
 
 export interface Client {
@@ -72,32 +75,35 @@ export interface Client {
   delete<T>(path: string, opts?: RequestOptions): Promise<T>;
 }
 
-function httpError(status: number, body: unknown, res?: Response, canRetry = false): HttpError {
-  const title =
-    body && typeof body === "object" && "title" in body
-      ? String((body as { title: unknown }).title)
-      : `HTTP ${status}`;
-  const err = new Error(title) as HttpError;
-  err.name = "HttpError";
-  err.status = status;
-  err.body = body;
-  const kind = kindFromStatus(status);
-  return tagFailure(err, kind, canRetry && isTransient(kind), {
-    problem: problemOf(body, res?.headers?.get("content-type")),
-    retryAfterMs: parseRetryAfter(res?.headers?.get("retry-after")),
-    ...correlation(res?.headers, body),
-  } as Partial<HttpError>);
+/** Put on `err` what an HTTP answer that said no carries — the one form every
+ *  adapter over HTTP uses, for a call and for a stream (ADR 0029). */
+export function fromResponse<E extends Error>(err: E, res: Response, text: string, canRetry: boolean): E & HttpError {
+  const kind = kindFromStatus(res.status);
+  const body = parseJson(text, text, null);
+  return tagFailure(err as E & HttpError, kind, canRetry && isTransient(kind), {
+    status: res.status,
+    body,
+    problem: problemOf(body, res.headers?.get("content-type")),
+    retryAfterMs: parseRetryAfter(res.headers?.get("retry-after")),
+    ...correlation(res.headers, body),
+  });
 }
 
-function buildUrl(base: string, path: string, query?: RequestOptions["query"]): string {
-  let url = path.startsWith("http://") || path.startsWith("https://") ? path : base + path;
-  if (query) {
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(query)) if (v !== undefined) qs.set(k, String(v));
-    const s = qs.toString();
-    if (s) url += (url.includes("?") ? "&" : "?") + s;
-  }
-  return url;
+function httpError(res: Response, text: string, canRetry: boolean): HttpError {
+  const err = fromResponse(new Error(`HTTP ${res.status}`), res, text, canRetry);
+  err.name = "HttpError";
+  const body = err.body;
+  if (body && typeof body === "object" && "title" in body) err.message = String(body.title);
+  return err;
+}
+
+/** Add `query` to `url`. An `undefined` value is left out; a null one too, unless
+ *  `nulls` (what the REST client has always sent). */
+export function withQuery(url: string, query: object | undefined, nulls?: boolean): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query ?? {})) if (v != null || (nulls && v === null)) qs.set(k, String(v));
+  const s = qs.toString();
+  return s ? url + (url.includes("?") ? "&" : "?") + s : url;
 }
 
 /** Whether the final request URL stays on the origin of trust (`baseUrl`). A
@@ -116,23 +122,8 @@ export function isTrustedOrigin(base: string, url: string): boolean {
   }
 }
 
-/** A transient HTTP status worth retrying: server errors, rate-limit, timeout. */
-function retriableStatus(status: number): boolean {
-  return status >= 500 || status === 429 || status === 408;
-}
-
 /** HTTP methods safe to replay: a repeat has the same effect as one call. */
-function idempotentMethod(method: string): boolean {
-  const m = method.toUpperCase();
-  return m === "GET" || m === "HEAD" || m === "PUT" || m === "DELETE" || m === "OPTIONS";
-}
-
-/** Case-insensitive presence check over an already-merged header map. */
-function hasHeader(headers: Record<string, string>, name: string): boolean {
-  const lower = name.toLowerCase();
-  for (const k in headers) if (k.toLowerCase() === lower) return true;
-  return false;
-}
+const IDEMPOTENT = /^(get|head|put|delete|options)$/i;
 
 
 /** Create a REST client. */
@@ -141,13 +132,15 @@ export function createClient(options: ClientOptions = {}): Client {
 
   async function request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
     const f = opts.fetch ?? options.fetch ?? fetch;
-    const timeout = opts.timeout ?? options.timeout ?? 0;
-    const retries = opts.retries ?? options.retries ?? 0;
-    const backoff = opts.backoff ?? options.backoff ?? 0;
-    const jitter = opts.jitter ?? options.jitter ?? false;
-    const maxRetryAfter = opts.maxRetryAfter ?? options.maxRetryAfter ?? 30_000;
+    const pick = <K extends keyof ResilienceOptions>(k: K, unset: NonNullable<ResilienceOptions[K]>) =>
+      opts[k] ?? options[k] ?? unset;
+    const timeout = pick("timeout", 0);
+    const retries = pick("retries", 0);
+    const backoff = pick("backoff", 0);
+    const jitter = pick("jitter", false);
+    const maxRetryAfter = pick("maxRetryAfter", 30_000);
 
-    const url = buildUrl(base, path, opts.query);
+    const url = withQuery(/^https?:\/\//.test(path) ? path : base + path, opts.query, true);
 
     const headers: Record<string, string> = { "content-type": "application/json" };
     const token = opts.auth ?? options.auth?.();
@@ -157,12 +150,11 @@ export function createClient(options: ClientOptions = {}): Client {
     if (options.headers) Object.assign(headers, options.headers());
     if (opts.headers) Object.assign(headers, opts.headers);
 
-    const baseInit: RequestInit = { method, headers };
-    if (body !== undefined) baseInit.body = JSON.stringify(body);
+    const baseInit: RequestInit = { method, headers, body: JSON.stringify(body) }; // undefined stays undefined
 
     // Replaying a lost non-idempotent write risks a double effect: cap its retry
     // budget at zero unless the caller opts in (explicit flag or Idempotency-Key).
-    const canRetry = opts.idempotent ?? (idempotentMethod(method) || hasHeader(headers, "idempotency-key"));
+    const canRetry = opts.idempotent ?? (IDEMPOTENT.test(method) || Object.keys(headers).some((k) => /^idempotency-key$/i.test(k)));
     const maxRetries = canRetry ? retries : 0;
 
     for (let attempt = 0; ; attempt++) {
@@ -190,20 +182,15 @@ export function createClient(options: ClientOptions = {}): Client {
         const timedOut = (e as { name?: unknown } | null)?.name === "TimeoutError";
         throw tagFailure(e, timedOut ? "timeout" : "network", canRetry);
       }
-      let data: unknown = null;
-      if (text) {
-        try {
-          data = JSON.parse(text);
-        } catch {
-          data = text;
-        }
+      if (res.ok) {
+        opts.onResponse?.({ status: res.status, headers: res.headers });
+        return parseJson(text, text, null) as T;
       }
-      if (res.ok) return data as T;
-      const err = httpError(res.status, data, res, canRetry);
+      const err = httpError(res, text, canRetry);
       // The server's Retry-After is a floor on the wait; one longer than the
       // caller will sit through ends the retries, and the error carries it.
       const after = err.retryAfterMs ?? 0;
-      if (attempt < maxRetries && retriableStatus(res.status) && after <= maxRetryAfter) {
+      if (attempt < maxRetries && isTransient(err.kind) && after <= maxRetryAfter) {
         await backoffDelay(backoff, attempt + 1, opts.signal, jitter, after);
         continue;
       }

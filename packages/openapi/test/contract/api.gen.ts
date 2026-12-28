@@ -2,6 +2,13 @@
 // and run `dxcontract sync` again; `dxcontract check` fails while they differ.
 import type { CallCtx } from "@dxjs/transport";
 
+export type ItemChange = {
+  labels?: Record<string, string>;
+  owner?: Role | null;
+  /** null clears it */
+  size?: string | null;
+};
+
 export type NewUser = {
   email: string;
   role?: Role;
@@ -22,6 +29,10 @@ export type User = {
 
 /** Every operation by operationId: what `call(id, request)` sends and gets back. */
 export interface Operations {
+  changeItem: {
+    request: ItemChange & { dry_run?: boolean; name: string; };
+    response: void;
+  };
   createUser: {
     request: NewUser;
     response: User;

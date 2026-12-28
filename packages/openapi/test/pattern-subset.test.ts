@@ -143,3 +143,11 @@ test("a clean document has no problems and does not warn", (t) => {
   assert.deepEqual(api.problems, []);
   assert.equal(warned.length, 0);
 });
+
+test("an empty class does not hide the rest of the pattern", () => {
+  // In JavaScript `[]` is a whole class. Read as an opening, it hid the repeated group
+  // up to the next `]`, and the pattern ran: 1.2 s on 26 characters, twice that for each more.
+  for (const src of ["[]|^(a+)+$|[x]", "[^]|^(a+)+$|[x]"]) assert.match(unsupportedPattern(src) ?? "", /repeats a group/);
+  assert.match(unsupportedPattern("[]|(a)\\1|[x]") ?? "", /backreference/);
+  assert.equal(unsupportedPattern("^[^\\]]+$"), null);
+});

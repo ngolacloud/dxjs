@@ -9,7 +9,10 @@ import { html, list } from "@dxjs/dom";
 import { component, mount, createRouter } from "@dxjs/component";
 import { createClient, resource, createLiveSource } from "@dxjs/transport";
 import { createQueryClient, query } from "@dxjs/query";
+import { deepValidator } from "@dxjs/openapi/deep";
 import { createForm, problemErrors } from "@dxjs/forms";
+import { openChannel, type Channel } from "@dxjs/transport/channel";
+import { createFetchLiveSource } from "@dxjs/transport/live-source";
 
 // --- core: signals are callable + have typed methods ----------------------
 const n = signal(0);
@@ -124,4 +127,12 @@ const at = (k: number): number => linhas.keys().indexOf(k);
 enc.setValue(`linhas.${at(1)}.qtd`, 2);
 void [_qtd, _nif, _rows, _keys];
 
+const _deep = deepValidator({ message: (f) => `${f.path}: ${f.code}` });
+void _deep;
+
 export { _peeked, _loading, _data, _valid };
+
+// --- entry points of their own ----------------------------------------------
+const why: unknown = createFetchLiveSource("/events").error();
+export const consoleOf = (ticket: string): Promise<Channel> => openChannel("/console", { ticket: async () => ticket });
+void why;

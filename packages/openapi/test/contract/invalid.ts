@@ -25,5 +25,9 @@ export async function misuse(): Promise<void> {
   void u.nickname;
   // @ts-expect-error — `role` is required on User.
   const partial: User = { id: "1", email: "e" };
+  // @ts-expect-error — `labels` maps to strings.
+  await api.call("changeItem", { name: "a", labels: { env: 1 } });
+  // @ts-expect-error — `labels` may not be null: only a T-or-null field may.
+  await api.call("changeItem", { name: "a", labels: null });
   void [n, s, partial];
 }

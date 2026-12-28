@@ -19,6 +19,11 @@
       "types": "./dist/codegen.d.ts",
       "development": "./src/codegen.ts",
       "default": "./dist/codegen.js"
+    },
+    "./deep": {
+      "types": "./dist/deep.d.ts",
+      "development": "./src/deep.ts",
+      "default": "./dist/deep.js"
     }
   },
   "//exports": "types -> .d.ts, published default -> dist/index.js; the 'development' condition (node --conditions=development) resolves to TS source for intra-repo dev/tests.",
