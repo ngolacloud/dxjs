@@ -1,21 +1,25 @@
-// Vendor the dxjs Seiva console into the Rust crate `seiva-console-admin`
-// (Seiva ADR 0016). Bundles examples/seiva-console/browser.ts to a single
-// minified ESM module, copies the @dxjs/ui stylesheet, and records the bundle's
-// SHA-256 (base64) so the crate's drift guard can pin the exact bytes served.
+// Vendor the dxjs Seiva console into the Rust crate `seiva` (Seiva ADR 0016). Bundles
+// examples/seiva-console/browser.ts to a single minified ESM module, copies the
+// @dxjs/ui stylesheet, and records the SHA-256 (base64) of both, so the crate's drift
+// guards can pin the exact bytes served.
 //
-//   node scripts/vendor-seiva-console.mjs
+//   npm run build && node scripts/vendor-seiva-console.mjs [path/to/seiva]
 //
-// The crate reads the three files via include_str!/include_str!/served asset:
-//   assets/dx.js         — the bundle (ADMIN_DX_JS, served at /admin/dx.js)
-//   assets/dx.css        — @dxjs/ui ui.css (served at /admin/dx.css, style-src 'self')
-//   assets/dx.js.sha256  — base64(SHA-256(dx.js)), the drift guard's recorded hash
+// Without a path it writes to the checkout next to this one. The files, in
+// crates/seiva/src/console_admin/assets:
+//   dx.js, dx.js.sha256    — the bundle, served at /admin/dx.js
+//   dx.css, dx.css.sha256  — @dxjs/ui ui.css, served at /admin/dx.css
 import { build } from "esbuild";
-import { readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const ASSETS = join(ROOT, "../seiva/crates/seiva-console-admin/assets");
+const ASSETS = join(resolve(process.argv[2] ?? join(ROOT, "../seiva")), "crates/seiva/src/console_admin/assets");
+if (!existsSync(ASSETS)) {
+  console.error(`no such folder: ${ASSETS}`);
+  process.exit(1);
+}
 
 const JS = join(ASSETS, "dx.js");
 await build({
@@ -33,6 +37,8 @@ console.log("bundled examples/seiva-console/browser.ts → assets/dx.js");
 copyFileSync(join(ROOT, "packages/ui/ui.css"), join(ASSETS, "dx.css"));
 console.log("copied @dxjs/ui ui.css → assets/dx.css");
 
-const digest = createHash("sha256").update(readFileSync(JS)).digest("base64");
-writeFileSync(join(ASSETS, "dx.js.sha256"), digest + "\n");
-console.log(`recorded assets/dx.js.sha256 = ${digest}`);
+for (const name of ["dx.js", "dx.css"]) {
+  const digest = createHash("sha256").update(readFileSync(join(ASSETS, name))).digest("base64");
+  writeFileSync(join(ASSETS, `${name}.sha256`), digest + "\n");
+  console.log(`recorded assets/${name}.sha256 = ${digest}`);
+}

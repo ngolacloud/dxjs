@@ -15,13 +15,22 @@ export type { AdminResource, Registry, Can } from "./api.ts";
 export {
   opsForResource,
   classifyOps,
-  bodyFields,
+  pathNames,
+  fillPath,
+  bodySchema,
+  paramFields,
+  kindOf,
+  parseField,
+  buildBody,
 } from "./contract.ts";
 export type {
   OpenApiSpec,
   Operation,
   PathItem,
   JsonSchema,
+  Parameter,
+  FieldInput,
+  ResourceRef,
   ClassifiedOp,
   Classified,
 } from "./contract.ts";

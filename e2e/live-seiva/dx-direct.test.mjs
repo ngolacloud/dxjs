@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
 
-const BIN = new URL("../../../seiva/target/debug/admin-e2e", import.meta.url).pathname;
+const BIN = process.env.SEIVA_ADMIN_E2E ?? new URL("../../../seiva/target/debug/admin-e2e", import.meta.url).pathname;
 const ADDR = "127.0.0.1:8138";
 const BASE = `http://${ADDR}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,9 +22,15 @@ test("Seiva serves the dxjs console at /admin/dx (cutover, same-origin, strict C
     t.skip(`admin-e2e binary not found at ${BIN} (cargo build -p admin-e2e)`);
     return;
   }
-  const srv = spawn(BIN, { env: { ...process.env, ADMIN_E2E_ADDR: ADDR }, stdio: "ignore" });
+  // The browser first: a server left behind by a failed launch would hold the runner open.
   const channel = process.env.DXJS_PW_CHANNEL;
-  const browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
+  const executablePath = process.env.DXJS_PW_EXECUTABLE;
+  const browser = await chromium.launch({
+    headless: true,
+    ...(channel ? { channel } : {}),
+    ...(executablePath ? { executablePath } : {}),
+  });
+  const srv = spawn(BIN, { env: { ...process.env, ADMIN_E2E_ADDR: ADDR }, stdio: "ignore" });
   try {
     let up = false;
     for (let i = 0; i < 60; i++) {

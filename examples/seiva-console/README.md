@@ -1,7 +1,7 @@
 # Seiva Console Admin — on dxjs
 
 A faithful reproduction of the Delonix **Seiva "Console Admin"**
-(`seiva/crates/seiva-console-admin`) built entirely with dxjs. It is the
+(`seiva/crates/seiva/src/console_admin`) built entirely with dxjs. It is the
 worked proof that dxjs is **CSP-clean enough to live inside Seiva's strict admin
 Content-Security-Policy** — the setting that disqualified StillJS (which needs
 `eval`/remote `@latest` and is DOM-XSS-prone).
@@ -19,14 +19,20 @@ On load it reads two **same-origin** endpoints and renders an admin UI from them
 - `GET /admin/openapi.json` — the OpenAPI 3.1 contract. The **bearer token rides on
   this fetch too**: a caller who may view a registered resource gets the full
   document, anyone else one with empty `paths`. (The public `/openapi.json` answers
-  404 in production, so the console does not use it.) Operations are grouped by the
+  404 in production, so the console does not use it.) The operations of a resource are
+  those of its `facade` in its `version`, wherever they live, or else those with its
   path shape `/{version}/{resource}`.
 
-For each resource it classifies the operations into CRUD roles and renders:
+For each resource it classifies the operations into CRUD roles, from their verbs and
+paths, and renders:
 
-- a **data table** (list + create + per-row affordances) when the resource has a
-  `list` op and `can.view`; or
-- **operation forms** otherwise.
+- an **admin table** when the resource has a `list` op and `can.view`: create, edit and
+  delete, with the search, order and pages that the server gives; or
+- **operation forms** otherwise, with the path, the query and the body of each.
+
+A facade under a parent, such as `/v1/projects/{project}/disks` (Seiva ADR 0065), asks
+for the parent first. Each value goes with its JSON type. A field that the contract lets
+be `null` has a box to clear it, and an edit leaves it out when it did not change.
 
 The `can.*` flags only hide affordances the caller lacks — they are **not** a
 security boundary. Seiva's backend enforces every operation server-side via the
@@ -37,8 +43,10 @@ authorization.
 
 | File | Role |
 |------|------|
-| `src/contract.ts` | Pure, DOM-free port of `ADMIN_JS`: `opsForResource`, `classifyOps`, `bodyFields`. The unit-test core. |
-| `src/api.ts` | Thin wrapper over `@dxjs/transport` `createClient`: `loadRegistry(client, token)`, `loadSpec(client, token)`, `callOp(client, method, path, body?, token)`. |
+| `src/contract.ts` | Pure, DOM-free port of the inline console's script: which operations a resource has, their roles, the paths, and the body of a write. The unit-test core. |
+| `src/api.ts` | Thin wrapper over the `@dxjs/transport` port: `loadRegistry`, `loadSpec`, `callOp`. |
+| `src/fields.ts` | The fields of a form, and how they are read back. |
+| `src/resource.ts` | The page of one resource: the admin table, or the operation forms. |
 | `src/console.ts` | The `SeivaConsole` dxjs component (`@dxjs/component` + `@dxjs/dom`). |
 | `src/index.ts` | Public exports + `mountConsole(host, { baseUrl })`. |
 
@@ -85,27 +93,22 @@ and would execute it.)
 node --test examples/seiva-console/test/*.test.ts
 ```
 
-- `contract.test.ts` — no DOM: feeds a crafted OpenAPI spec and asserts
-  `classifyOps` picks list/get/create/update/delete, and `bodyFields` extracts
-  request-body property names.
-- `console.test.ts` — happy-dom (imports `../../../packages/dom/test/setup.ts`):
-  mounts `SeivaConsole` with a `createClient` whose `fetch` is a mock returning a
-  fake registry (one resource, `list` op, `can.view`/`can.create`) and a fake
-  spec; asserts the table + label + create form render, that the XSS value is
-  text (no element injected), and that the bearer rides in the `Authorization`
-  header of the registry and contract fetches, and that the public
-  `/openapi.json` is never read.
+- `contract.test.ts` — no DOM: the operations of a resource and their roles, the paths,
+  the types of the values, and the body of a write.
+- `console.test.ts` — happy-dom, with a mock `fetch`: the table and the forms; list,
+  create, edit, clear and delete under a parent; the server's search, order and pages;
+  that a hostile value is text; and that the bearer rides only in the `Authorization`
+  header.
 
-## Out of scope for the unit tests
+## Against a real Seiva
 
-**Live integration** against a running Seiva needs the `admin-e2e` composition
-root up (`cargo run` on the Seiva side, which opts the console in via
-`seiva_console_admin::mount` and serves `/admin` + `/admin/registry.json` +
-`/admin/openapi.json` under `admin_csp()`). Driving that end-to-end — and the real
-browser CSP proof (Playwright) — is deliberately left out here; these tests
-verify the binding/escape/classification semantics against a standards DOM.
+`e2e/live-seiva` drives the console in a browser against Seiva's `admin-e2e` app, under a
+strict CSP. It runs on demand and not in CI, because it needs that app compiled:
 
-This example also trims a few of the real console's table refinements
-(server-side search box, clickable column ordering, prev/next pagination,
-per-row inline edit/delete). The classification + safe-render + auth-header
-contract — the parts that matter for the CSP/XSS proof — are reproduced in full.
+```sh
+npm run build && node e2e/live-seiva/build.mjs
+SEIVA_ADMIN_E2E=path/to/admin-e2e node --test e2e/live-seiva/live-seiva.test.mjs
+```
+
+`scripts/vendor-seiva-console.mjs` copies the built console into Seiva, which serves it at
+`/admin/dx`.
